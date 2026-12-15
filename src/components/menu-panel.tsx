@@ -3,16 +3,29 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Ellipsis, House, Package, ShoppingBag, Store, Truck, Users, Wallet } from "lucide-react";
+import {
+  Ellipsis,
+  House,
+  MessageCircle,
+  Package,
+  Settings,
+  ShoppingBag,
+  Store,
+  Truck,
+  Users,
+  Wallet,
+} from "lucide-react";
 
+import type { Role } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 /**
  * Secciones del panel. Una sección aparece cuando su primera HU está en main
  * (docs/diseno.md, sección 5). Por ahora: Inicio, Pedidos (HU01), Clientes (sección de apoyo
- * sin HU), Cartera (HU10), Inventario (HU02), Compras (HU07) y Proveedores (HU06).
+ * sin HU), Cartera (HU10), Inventario (HU02), Compras (HU07), Proveedores (HU06), Envíos WhatsApp
+ * (HU12) y, solo para el Administrador, Configuración.
  */
-const SECCIONES = [
+const SECCIONES_COMUNES = [
   { ruta: "/", texto: "Inicio", Icono: House },
   { ruta: "/pedidos", texto: "Pedidos", Icono: ShoppingBag },
   { ruta: "/clientes", texto: "Clientes", Icono: Users },
@@ -20,13 +33,14 @@ const SECCIONES = [
   { ruta: "/inventario", texto: "Inventario", Icono: Package },
   { ruta: "/compras", texto: "Compras", Icono: Truck },
   { ruta: "/proveedores", texto: "Proveedores", Icono: Store },
-] as const;
+  { ruta: "/envios", texto: "Envíos WhatsApp", Icono: MessageCircle },
+];
+const CONFIGURACION = { ruta: "/configuracion", texto: "Configuración", Icono: Settings };
+
+type Seccion = (typeof SECCIONES_COMUNES)[number];
 
 /** En celular caben cinco posiciones: con más secciones, la quinta es "Más" y abre el resto. */
 const POSICIONES_CELULAR = 5;
-const FIJAS =
-  SECCIONES.length > POSICIONES_CELULAR ? SECCIONES.slice(0, POSICIONES_CELULAR - 1) : SECCIONES;
-const EN_MAS = SECCIONES.length > POSICIONES_CELULAR ? SECCIONES.slice(POSICIONES_CELULAR - 1) : [];
 
 function esActiva(ruta: string, destino: string): boolean {
   return destino === "/" ? ruta === "/" : ruta.startsWith(destino);
@@ -40,7 +54,7 @@ function Posicion({
 }: {
   activa: boolean;
   texto: string;
-  Icono: (typeof SECCIONES)[number]["Icono"] | typeof Ellipsis;
+  Icono: Seccion["Icono"];
 }) {
   return (
     <>
@@ -63,8 +77,14 @@ function Posicion({
  * docs/diseno.md, sección 5). Con más de 5 secciones, la quinta posición es "Más" y abre una hoja
  * con el resto (HU07 agregó Compras y HU06 Proveedores).
  */
-export function MenuPanel() {
+export function MenuPanel({ rol }: { rol?: Role }) {
   const ruta = usePathname();
+  const SECCIONES: Seccion[] =
+    rol === "admin" ? [...SECCIONES_COMUNES, CONFIGURACION] : SECCIONES_COMUNES;
+  const FIJAS =
+    SECCIONES.length > POSICIONES_CELULAR ? SECCIONES.slice(0, POSICIONES_CELULAR - 1) : SECCIONES;
+  const EN_MAS =
+    SECCIONES.length > POSICIONES_CELULAR ? SECCIONES.slice(POSICIONES_CELULAR - 1) : [];
   const [masAbierto, setMasAbierto] = useState(false);
   const zonaMas = useRef<HTMLLIElement>(null);
   const enMasActiva = EN_MAS.some(({ ruta: destino }) => esActiva(ruta, destino));

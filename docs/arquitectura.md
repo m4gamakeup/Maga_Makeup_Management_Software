@@ -111,7 +111,7 @@ Cada HU crea las tablas que necesita en su migración. Esta es la forma acordada
 | `mensajeros` | `id`, `nombre`, `telefono` | HU08 |
 | `deudas` | `id`, `pedido_id` (único), `cliente_id`, `valor_total` (total del pedido), `cuota_inicial` (0 si no hubo), `costo_envio` (envío cargado al cliente, RN03), `saldo` (nace en `valor_total + costo_envio − cuota_inicial`), `estado` (`abierta` \| `cerrada`), `creada_en`, `cerrada_en` | HU10, HU16 |
 | `abonos` | `id`, `deuda_id`, `valor` (> 0), `medio` (`efectivo` \| `transferencia_bancolombia` \| `transferencia_nequi`), `comprobante` (obligatorio en transferencia), `registrado_por`, `registrado_en` | HU14 |
-| `envios_estado_cuenta` | `id`, `cliente_id`, `fecha`, `saldo_enviado`, `whatsapp_message_id`, `estado_entrega` (`sent` \| `delivered` \| `read` \| `failed`) | HU12 |
+| `envios_estado_cuenta` | `id`, `cliente_id`, `fecha`, `saldo_enviado` (> 0), `whatsapp_message_id`, `estado_entrega` (`sent` \| `delivered` \| `read` \| `failed`), `tipo` (`quincenal` \| `individual`), `simulado` (modo de prueba), `error` (motivo de Meta), `enviado_por`, `actualizado_en` (último aviso del webhook) | HU12 |
 | `notificaciones` | `id`, `cliente_id`, `pedido_id`, `plantilla`, `whatsapp_message_id`, `estado_entrega`, `creado_en` | ADR 0002 |
 
 Vistas derivadas (no se guardan a mano, así se cumple RN07):
@@ -279,6 +279,27 @@ API (sin endpoints nuevos):
 - Pantalla: el toast del abono dice qué hizo el sistema (*"Saldo en $0. Se cerró la deuda y el pedido #12 pasó a Cerrado. El cliente salió de la lista de deudores."*, con variantes si le quedan otras deudas o si el pedido aún no se entrega). Cada compra cerrada del estado de cuenta muestra *Cerrada el …*.
 - Inicio del Contador y del Administrador: indicador *Deudas cerradas esta quincena* (`deudas_cerradas_quincena` de `GET /api/inicio`, desde el 1 o el 16).
 - Fuera de HU16: un crédito desde $100.000 cuya cuota inicial es igual al total no genera deuda (HU10), así que su pedido no pasa a *Cerrado* por esta vía.
+
+### Pago de contado (HU09)
+
+- Un pedido de contado nace con `estado_pago = pendiente_de_pago` (E1) y nada lo marca como pagado solo.
+- `POST /api/pedidos/{id}/pago-contado` (los tres roles) con `valor`, `fecha` (hoy o antes), `medio` (RN04) y `comprobante` si es transferencia (E3). Mismos campos y mensajes que el pago de la cuota inicial (HU04).
+- **El pago es único y por el valor exacto** (decisión de Sergio, 15 dic 2026): total del pedido + envío a cargo del cliente (RN03) si ya se conoce el costo del envío. `valor_pago_contado` en `GET /api/pedidos` dice cuánto es. Menos o más → 422 en `valor`; pedido ya pagado o a crédito → 409.
+- Guarda una fila en `pagos` (`tipo = contado`) y deja el pedido `pagado` en la misma transacción. HU08 ya exige ese pago antes de despachar.
+- Pantalla: botón *Registrar pago* en Pedidos (tabla y tarjetas) para los de contado pendientes; panel lateral `src/components/pedidos/pago-contado.tsx`.
+
+### Enviar estado de cuenta por WhatsApp (HU12)
+
+- Todo lo que habla con Meta está en `backend/whatsapp/` (ADR 0002): `cliente.py` (sube el PDF como media y envía la plantilla), `plantillas.py` (texto de cada plantilla, una sola fuente para enviar, mostrar y crear en Meta) y `webhook.py`.
+- **Modo de prueba**: sin token o sin ID del número (ni en Configuración ni en el entorno), con el interruptor de Configuración o con `WHATSAPP_TEST_MODE=true`, no se llama a Meta: el envío se guarda con `simulado = true` y al cliente no le llega nada. Así funciona hoy, mientras Meta no está lista (decisión de Sergio, 15 dic 2026).
+- `POST /api/envios/quincena` (E1, E4): un envío por cliente con saldo > 0 que acepta WhatsApp. Los que no aceptan WhatsApp se saltan y se informan (`omitidos`); los que ya lo recibieron desde el día de cobro también, así que repetir el envío solo reintenta los fallidos. Un fallo de Meta queda como `failed` con su motivo y no detiene a los demás.
+- `POST /api/clientes/{id}/envio-estado-de-cuenta` (E2): solo a ese cliente. 409 si no tiene saldo o no acepta WhatsApp.
+- E3: `GET /api/clientes/{id}/estado-de-cuenta` trae `ultimo_envio` y `GET /api/clientes/lista` trae `ultimo_envio_estado_cuenta`. Los fallidos no cuentan como envío.
+- `GET /api/envios`: día de cobro (RN06: el 15 y el último día del mes), si falta el envío de la quincena, cuántos faltan, quién no acepta WhatsApp e historial (100 últimos).
+- Webhook `GET/POST /api/whatsapp/webhook`: el POST solo se procesa con firma `X-Hub-Signature-256` válida; sin `WHATSAPP_APP_SECRET` se rechaza todo. Un estado nunca retrocede (leído no vuelve a entregado).
+- Configuración (solo Administrador, `require_role()`): `GET /api/whatsapp/estado` (sin secretos, solo si están configurados y de dónde salen), `PUT /api/whatsapp/configuracion` (guarda la conexión; secretos en blanco = conservar), `DELETE /api/whatsapp/configuracion/{campo}` (quita un secreto), `POST /api/whatsapp/probar` y `GET /api/whatsapp/plantillas`.
+- Tabla `config_whatsapp` (una fila, `id = 1`): IDs, versión, `modo_prueba` y el token y los secretos cifrados con Fernet (`WHATSAPP_ENCRYPTION_KEY` o llave derivada de `SESSION_SECRET`). Lo guardado en la app gana sobre las variables de entorno (`backend/whatsapp/credenciales.py`).
+- Plantillas (categoría utilidad, idioma `es`, PDF en el encabezado): `estado_cuenta_quincenal` y `estado_cuenta_actualizado`. Se crean en Meta con `uv run python -m backend.scripts.create_whatsapp_templates --pdf <ejemplo.pdf>` (necesita `WHATSAPP_APP_ID`).
 
 ### Verificar despacho y registrar la entrega (HU08)
 

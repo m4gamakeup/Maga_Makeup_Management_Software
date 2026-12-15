@@ -12,6 +12,7 @@ from backend.reglas.cartera import (
     medio_valido,
     requiere_comprobante,
 )
+from backend.schemas.envios import UltimoEnvio
 from backend.schemas.pedidos import ClienteResumen, LineaSalida
 from backend.schemas.validacion import entero_obligatorio, error, texto_opcional
 
@@ -176,3 +177,5 @@ class EstadoCuenta(BaseModel):
     saldo_total: int
     compras: list[CompraEstadoCuenta]
     movimientos: list[MovimientoEstadoCuenta] = []
+    # HU12 E3: el último estado de cuenta enviado por WhatsApp (lo llena el router).
+    ultimo_envio: UltimoEnvio | None = None

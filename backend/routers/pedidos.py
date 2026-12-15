@@ -1,5 +1,5 @@
-"""Pedidos (HU01 a HU04): registrar, listar, calcular el total, verificar el inventario y la
-cuota inicial (fijarla y registrar su pago)."""
+"""Pedidos (HU01 a HU04, HU09): registrar, listar, calcular el total, verificar el inventario,
+la cuota inicial (fijarla y registrar su pago) y el pago de contado."""
 
 from typing import Annotated, Literal
 
@@ -12,6 +12,8 @@ from backend.schemas.auth import CurrentUser
 from backend.schemas.pedidos import (
     CalculoPedido,
     CuotaInicialNueva,
+    PagoContadoNuevo,
+    PagoContadoSalida,
     PagoCuotaNuevo,
     PagoCuotaSalida,
     PedidoEnLista,
@@ -19,7 +21,7 @@ from backend.schemas.pedidos import (
     PedidoParaCalcular,
     PedidoSalida,
 )
-from backend.servicios import cuota_inicial
+from backend.servicios import cuota_inicial, pago_contado
 from backend.servicios import pedidos as servicio
 from backend.servicios.autorizacion import avisos_sin_proveedor
 
@@ -105,3 +107,19 @@ def registrar_pago_cuota_inicial(
     """HU04 E3 a E5: pago único por el valor completo de la cuota. El pedido pasa a Cuota
     Inicial Abonada y nace su deuda por el saldo (HU10)."""
     return cuota_inicial.registrar_pago_cuota(session, pedido_id, datos, usuario.document)
+
+
+@router.post(
+    "/{pedido_id}/pago-contado",
+    response_model=PagoContadoSalida,
+    status_code=status.HTTP_201_CREATED,
+)
+def registrar_pago_contado(
+    pedido_id: int,
+    datos: PagoContadoNuevo,
+    session: Annotated[Session, Depends(get_session)],
+    usuario: Annotated[CurrentUser, Depends(current_user)],
+) -> PagoContadoSalida:
+    """HU09 E2, E3: pago único por el valor exacto (total + envío del cliente). El pedido pasa
+    a Pagado. 409 si ya se pagó o si es a crédito."""
+    return pago_contado.registrar_pago_contado(session, pedido_id, datos, usuario.document)

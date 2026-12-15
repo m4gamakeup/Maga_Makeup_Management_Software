@@ -74,3 +74,8 @@ class Inicio(BaseModel):
     quincena_desde: datetime
     # Contador: deudas que llegaron a $0 y se cerraron solas en la quincena en curso (HU16).
     deudas_cerradas_quincena: int = 0
+    # Contador: envío del estado de cuenta de la quincena por WhatsApp (HU12).
+    envio_quincenal_pendiente: bool = False
+    clientes_por_enviar: int = 0
+    # Administrador: envíos de WhatsApp fallidos en los últimos 15 días (HU12).
+    envios_fallidos: int = 0

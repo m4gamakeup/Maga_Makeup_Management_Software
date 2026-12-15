@@ -25,6 +25,7 @@ from backend.schemas.cartera import (
 )
 from backend.servicios import abonos as servicio_abonos
 from backend.servicios import cartera as servicio
+from backend.servicios.envios import ultimo_envio
 from backend.servicios.errores import Conflicto
 from backend.servicios.estado_cuenta_pdf import generar_pdf, nombre_archivo
 
@@ -61,8 +62,11 @@ def deudas_de_cliente(
 def estado_de_cuenta(
     cliente_id: int, session: Annotated[Session, Depends(get_session)]
 ) -> EstadoCuenta:
-    """Estado de cuenta del cliente (HU11, E1, E3, E4). 404 si el cliente no existe."""
-    return servicio.estado_de_cuenta(session, cliente_id)
+    """Estado de cuenta del cliente (HU11, E1, E3, E4) con su último envío por WhatsApp (HU12
+    E3). 404 si el cliente no existe."""
+    estado = servicio.estado_de_cuenta(session, cliente_id)
+    estado.ultimo_envio = ultimo_envio(session, cliente_id)
+    return estado
 
 
 @router.get(

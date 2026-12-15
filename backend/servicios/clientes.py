@@ -53,16 +53,21 @@ def crear_cliente(session: Session, datos: ClienteNuevo) -> Cliente:
 
 
 def listar_con_saldo(session: Session) -> list[ClienteEnLista]:
-    """Todos los clientes por nombre, cada uno con la suma de sus deudas abiertas (RN07)."""
+    """Todos los clientes por nombre, cada uno con la suma de sus deudas abiertas (RN07) y la
+    fecha de su último estado de cuenta enviado (HU12 E3)."""
+    from backend.servicios.envios import ultimos_envios  # evita importación circular
+
     saldos: dict[int, list[int]] = defaultdict(list)
     abiertas = select(Deuda.cliente_id, Deuda.saldo).where(Deuda.estado == DEUDA_ABIERTA)
     for cliente_id, saldo in session.execute(abiertas):
         saldos[cliente_id].append(saldo)
     clientes = session.scalars(select(Cliente).order_by(func.lower(Cliente.nombre), Cliente.id))
+    envios = ultimos_envios(session)
     return [
         ClienteEnLista(
             **ClienteSalida.model_validate(c).model_dump(),
             saldo_pendiente=saldo_cliente(saldos.get(c.id, [])),
+            ultimo_envio_estado_cuenta=envios.get(c.id),
         )
         for c in clientes
     ]

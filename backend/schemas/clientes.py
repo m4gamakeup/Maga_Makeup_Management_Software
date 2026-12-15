@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -72,3 +73,5 @@ class ClienteEnLista(ClienteSalida):
     """Fila de la sección Clientes: los datos del cliente y su saldo pendiente (RN07)."""
 
     saldo_pendiente: int
+    # HU12 E3: fecha del último estado de cuenta enviado por WhatsApp (null si nunca).
+    ultimo_envio_estado_cuenta: datetime | None = None

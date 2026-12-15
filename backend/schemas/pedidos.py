@@ -169,6 +169,11 @@ class PagoCuotaNuevo(BaseModel):
         return texto_opcional(valor)
 
 
+class PagoContadoNuevo(PagoCuotaNuevo):
+    """HU09 E2, E3: pago de un pedido de contado: valor, fecha, medio y comprobante si es
+    transferencia (RN04). Mismos campos y mensajes que el pago de la cuota inicial (HU04)."""
+
+
 class PedidoParaCalcular(BaseModel):
     """Pedido en armado, para calcular su total y si requiere cuota inicial (HU03). No se guarda.
 
@@ -283,6 +288,13 @@ class PagoCuotaSalida(BaseModel):
     saldo_deuda: int
 
 
+class PagoContadoSalida(BaseModel):
+    """Respuesta al registrar el pago de contado (HU09 E2): el pedido ya Pagado y su pago."""
+
+    pedido: PedidoSalida
+    pago: PagoSalida
+
+
 class PedidoEnLista(BaseModel):
     id: int  # el número del pedido (#1, #2...)
     cliente: ClienteResumen
@@ -298,3 +310,5 @@ class PedidoEnLista(BaseModel):
     creado_en: datetime
     cuota_inicial: int | None = None  # HU04: null mientras no se fije
     listo_para_despachar: bool = False  # HU08: cumple pago, existencias y condiciones
+    # HU09: lo que se debe pagar de contado (total + envío del cliente); null si no aplica.
+    valor_pago_contado: int | None = None

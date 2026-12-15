@@ -21,6 +21,21 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
     # Sin Supabase Storage, en local las imágenes se guardan en esta carpeta.
     imagenes_dir: str = ".local/imagenes"
+    # WhatsApp Cloud API de Meta (ADR 0002, HU12). Vacíos en local y CI: sin token ni número el
+    # envío queda en modo de prueba (se registra como simulado y al cliente no le llega nada).
+    whatsapp_access_token: str = ""
+    whatsapp_phone_number_id: str = ""
+    whatsapp_business_account_id: str = ""
+    # Solo para crear las plantillas (backend/scripts/create_whatsapp_templates.py).
+    whatsapp_app_id: str = ""
+    whatsapp_app_secret: str = ""
+    whatsapp_verify_token: str = ""
+    whatsapp_api_version: str = "v26.0"
+    # Llave Fernet para cifrar en la base el token y los secretos que registra el Administrador.
+    # Si falta, se deriva de SESSION_SECRET (cambiar SESSION_SECRET obliga a escribirlos de nuevo).
+    whatsapp_encryption_key: str = ""
+    # Con "true" nunca se llama a Meta aunque haya credenciales (pruebas en un despliegue real).
+    whatsapp_test_mode: bool = False
 
 
 @lru_cache
