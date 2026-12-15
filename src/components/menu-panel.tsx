@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Ellipsis, House, Package, ShoppingBag, Truck, Users, Wallet } from "lucide-react";
+import { Ellipsis, House, Package, ShoppingBag, Store, Truck, Users, Wallet } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
 /**
  * Secciones del panel. Una sección aparece cuando su primera HU está en main
  * (docs/diseno.md, sección 5). Por ahora: Inicio, Pedidos (HU01), Clientes (sección de apoyo
- * sin HU), Cartera (HU10), Inventario (HU02) y Compras (HU07).
+ * sin HU), Cartera (HU10), Inventario (HU02), Compras (HU07) y Proveedores (HU06).
  */
 const SECCIONES = [
   { ruta: "/", texto: "Inicio", Icono: House },
@@ -19,6 +19,7 @@ const SECCIONES = [
   { ruta: "/cartera", texto: "Cartera", Icono: Wallet },
   { ruta: "/inventario", texto: "Inventario", Icono: Package },
   { ruta: "/compras", texto: "Compras", Icono: Truck },
+  { ruta: "/proveedores", texto: "Proveedores", Icono: Store },
 ] as const;
 
 /** En celular caben cinco posiciones: con más secciones, la quinta es "Más" y abre el resto. */
@@ -60,7 +61,7 @@ function Posicion({
  * Menú del panel. En escritorio (desde 820 px) es una fila de pestañas bajo el logo; en celular
  * es una barra fija abajo con ícono y nombre, a la mano del pulgar (decisión de Sergio, 2 dic 2026;
  * docs/diseno.md, sección 5). Con más de 5 secciones, la quinta posición es "Más" y abre una hoja
- * con el resto (HU07 agregó Compras, la sexta).
+ * con el resto (HU07 agregó Compras y HU06 Proveedores).
  */
 export function MenuPanel() {
   const ruta = usePathname();

@@ -323,6 +323,9 @@ function SeccionesDuena({ d }: { d: Inicio }) {
           <Link href="/compras" className={claseBoton.secundario}>
             Compras
           </Link>
+          <Link href="/proveedores" className={claseBoton.secundario}>
+            Proveedores
+          </Link>
           <Link href="/cartera" className={claseBoton.secundario}>
             Cartera
           </Link>
