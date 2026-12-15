@@ -1,11 +1,12 @@
-"""Cartera (HU10, HU11): generar la deuda de un pedido a crédito, consultarla y armar el estado
-de cuenta del cliente.
+"""Cartera (HU10, HU11, HU13): generar la deuda de un pedido a crédito, consultarla, armar el
+estado de cuenta del cliente y la lista de deudores.
 
 Las funciones que escriben (`al_cambiar_estado`, `generar_deuda`, `cargar_envio_a_deuda`) no
 hacen commit: las llama el servicio que cambia el estado del pedido (HU04, HU08) dentro de su
 propia transacción, para que el cambio de estado y la deuda queden juntos o no quede ninguno.
 """
 
+from collections import defaultdict
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from backend.modelos import Cliente, Deuda, Pedido
 from backend.reglas.cartera import (
+    es_deudor,
     genera_deuda,
     saldo_cliente,
     saldo_inicial,
@@ -25,6 +27,7 @@ from backend.schemas.cartera import (
     DeudaEnLista,
     DeudaSalida,
     DeudasCliente,
+    Deudor,
     EstadoCuenta,
 )
 from backend.schemas.pedidos import ClienteResumen, LineaSalida
@@ -110,6 +113,32 @@ def listar_deudas(session: Session, estado: str | None = None) -> list[Deuda]:
     if estado:
         consulta = consulta.where(Deuda.estado == estado)
     return list(session.scalars(consulta).unique())
+
+
+def lista_deudores(session: Session) -> list[Deudor]:
+    """Lista de deudores (HU13): un cliente por fila con la suma de los saldos de sus deudas
+    abiertas, el de mayor saldo primero. Se arma en cada consulta (RN07): el cliente entra cuando
+    nace su deuda (E1), aparece una sola vez aunque tenga varias (E2) y sale al quedar en $0."""
+    por_cliente: dict[int, list[Deuda]] = defaultdict(list)
+    for deuda in session.scalars(select(Deuda).where(Deuda.estado == ESTADO_ABIERTA)).unique():
+        if deuda.saldo > 0:
+            por_cliente[deuda.cliente_id].append(deuda)
+    deudores = []
+    for deudas in por_cliente.values():
+        saldo = saldo_cliente(d.saldo for d in deudas)
+        if not es_deudor(saldo):
+            continue
+        cliente = deudas[0].cliente
+        deudores.append(
+            Deudor(
+                cliente=_cliente(cliente),
+                direccion_trabajo=cliente.direccion_trabajo,
+                numero_local=cliente.numero_local,
+                saldo=saldo,
+                deudas=len(deudas),
+            )
+        )
+    return sorted(deudores, key=lambda d: (-d.saldo, d.cliente.nombre.lower()))
 
 
 def _cliente_y_deudas(session: Session, cliente_id: int) -> tuple[Cliente, list[Deuda]]:
