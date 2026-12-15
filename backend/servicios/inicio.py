@@ -3,7 +3,6 @@
 Solo lee. Las reglas de qué cuenta como pendiente viven en `backend.reglas.inicio`.
 """
 
-from collections import defaultdict
 from datetime import UTC, datetime
 
 from sqlalchemy import func, select
@@ -27,6 +26,7 @@ from backend.reglas.inicio import (
 from backend.reglas.inventario import esta_agotado
 from backend.schemas.inicio import ClienteConSaldo, DeudaAntigua, Inicio, ProductoAgotado
 from backend.schemas.pedidos import ClienteResumen
+from backend.servicios.cartera import lista_deudores
 
 ESTADO_ABIERTA = "abierta"
 
@@ -57,21 +57,11 @@ def resumen(session: Session, ahora: datetime | None = None) -> Inicio:
             select(Deuda).where(Deuda.estado == ESTADO_ABIERTA).order_by(Deuda.creada_en)
         ).unique()
     )
-    por_cliente: dict[object, list[Deuda]] = defaultdict(list)
-    for deuda in deudas:
-        if deuda.saldo > 0:
-            por_cliente[deuda.cliente_id].append(deuda)
-    mayor_saldo = sorted(
-        (
-            ClienteConSaldo(
-                cliente=_cliente(lista[0].cliente),
-                saldo=saldo_cliente(d.saldo for d in lista),
-                deudas=len(lista),
-            )
-            for lista in por_cliente.values()
-        ),
-        key=lambda c: (-c.saldo, c.cliente.nombre),
-    )
+    # La misma lista de deudores de Cartera (HU13): ya viene con el mayor saldo primero.
+    mayor_saldo = [
+        ClienteConSaldo(cliente=d.cliente, saldo=d.saldo, deudas=d.deudas)
+        for d in lista_deudores(session)
+    ]
     ultimo_abono = dict(
         session.execute(
             select(Abono.deuda_id, func.max(Abono.registrado_en))
@@ -93,7 +83,7 @@ def resumen(session: Session, ahora: datetime | None = None) -> Inicio:
 
     return Inicio(
         cartera_por_cobrar=saldo_cliente(d.saldo for d in deudas),
-        clientes_con_saldo=len(por_cliente),
+        clientes_con_saldo=len(mayor_saldo),
         pedidos_en_curso=len(pedidos),
         productos_agotados=len(agotados),
         cuota_inicial_por_fijar=sum(cuota_inicial_por_fijar(p.estado) for p in pedidos),

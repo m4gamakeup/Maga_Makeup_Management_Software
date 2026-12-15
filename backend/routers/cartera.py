@@ -1,5 +1,5 @@
-"""Cartera (HU10, HU11, HU14): deudas, estado de cuenta y abonos. Los tres roles tienen acceso
-(docs/arquitectura.md, Permisos; abonos: tema abierto 5, Dueña y Contador).
+"""Cartera (HU10, HU11, HU13, HU14): deudas, estado de cuenta, lista de deudores y abonos. Los
+tres roles tienen acceso (docs/arquitectura.md, Permisos; abonos: tema abierto 5).
 
 La deuda no se crea desde un endpoint: la genera el servicio al cambiar el estado del pedido
 (`backend.servicios.cartera.al_cambiar_estado`).
@@ -19,6 +19,7 @@ from backend.schemas.cartera import (
     AbonoRegistrado,
     DeudaEnLista,
     DeudasCliente,
+    Deudor,
     EstadoCuenta,
     EstadoDeuda,
 )
@@ -39,6 +40,13 @@ def listar_deudas(
 ) -> list[DeudaEnLista]:
     """Deudas, las más recientes primero. `estado=abierta` para la tabla de Cartera."""
     return [servicio.a_lista(d) for d in servicio.listar_deudas(session, estado)]
+
+
+@router.get("/deudores", response_model=list[Deudor])
+def lista_deudores(session: Annotated[Session, Depends(get_session)]) -> list[Deudor]:
+    """Lista de deudores (HU13, E3): clientes con saldo pendiente, el de mayor saldo primero.
+    Nadie la edita: se arma con las deudas abiertas en cada consulta."""
+    return servicio.lista_deudores(session)
 
 
 @router.get("/clientes/{cliente_id}/deudas", response_model=DeudasCliente)

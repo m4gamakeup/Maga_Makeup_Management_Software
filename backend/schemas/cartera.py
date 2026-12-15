@@ -53,6 +53,16 @@ class DeudaEnLista(BaseModel):
     estado: EstadoDeuda
 
 
+class Deudor(BaseModel):
+    """Un cliente de la lista de deudores (HU13, E3): dónde cobrarle y cuánto debe en total."""
+
+    cliente: ClienteResumen
+    direccion_trabajo: str
+    numero_local: str | None
+    saldo: int
+    deudas: int
+
+
 MedioPago = Literal["efectivo", "transferencia_bancolombia", "transferencia_nequi"]
 
 
