@@ -369,6 +369,15 @@ export type DeudaEnLista = {
 };
 
 /** Una deuda con su pedido y productos: saldo = valor_total + costo_envio − cuota_inicial. */
+/** Un cliente de la lista de deudores (HU13): la suma de sus deudas abiertas. La arma el backend. */
+export type Deudor = {
+  cliente: ClienteResumen;
+  direccion_trabajo: string;
+  numero_local: string | null;
+  saldo: number;
+  deudas: number;
+};
+
 export type Deuda = Omit<DeudaEnLista, "cliente"> & {
   cuota_inicial: number;
   costo_envio: number;
@@ -573,6 +582,7 @@ export const api = {
 
   deudas: (estado?: EstadoDeuda, init?: RequestInit) =>
     request<DeudaEnLista[]>(estado ? `/deudas?estado=${estado}` : "/deudas", init),
+  deudores: (init?: RequestInit) => request<Deudor[]>("/deudores", init),
   deudasCliente: (clienteId: Id, init?: RequestInit) =>
     request<DeudasCliente>(`/clientes/${encodeURIComponent(clienteId)}/deudas`, init),
 

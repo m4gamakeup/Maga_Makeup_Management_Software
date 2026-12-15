@@ -45,6 +45,16 @@ class DeudaEnLista(BaseModel):
     estado: EstadoDeuda
 
 
+class Deudor(BaseModel):
+    """Un cliente de la lista de deudores (HU13, E3): dónde cobrarle y cuánto debe en total."""
+
+    cliente: ClienteResumen
+    direccion_trabajo: str
+    numero_local: str | None
+    saldo: int
+    deudas: int
+
+
 class AbonoSalida(BaseModel):
     """Un abono a una deuda. La tabla llega con HU14; mientras tanto la lista va vacía."""
 
