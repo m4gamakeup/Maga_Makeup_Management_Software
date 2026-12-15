@@ -1,5 +1,6 @@
 from backend.modelos.abono import Abono
 from backend.modelos.cliente import Cliente
+from backend.modelos.compra import Compra, DetalleCompra
 from backend.modelos.deuda import Deuda
 from backend.modelos.pedido import DetallePedido, Pedido
 from backend.modelos.producto import AjusteInventario, Producto, ProductoProveedor
@@ -10,6 +11,8 @@ __all__ = [
     "Abono",
     "AjusteInventario",
     "Cliente",
+    "Compra",
+    "DetalleCompra",
     "Deuda",
     "DetallePedido",
     "Pedido",

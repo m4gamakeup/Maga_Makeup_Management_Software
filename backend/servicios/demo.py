@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from backend.modelos import (
     Abono,
     Cliente,
+    DetalleCompra,
     DetallePedido,
     Deuda,
     Pedido,
@@ -358,10 +359,14 @@ def borrar_demo(session: Session, almacen: AlmacenImagenes) -> ResultadoBorrado:
     session.execute(delete(Cliente).where(Cliente.id.in_(ids_clientes)))
 
     en_uso = select(DetallePedido.producto_id)
+    # HU07: tampoco se borra un producto de demostración que esté en una compra.
+    en_compras = select(DetalleCompra.producto_id)
     productos = list(
         session.scalars(
             select(Producto).where(
-                Producto.imagen_ruta.startswith(RUTA_IMAGEN), Producto.id.not_in(en_uso)
+                Producto.imagen_ruta.startswith(RUTA_IMAGEN),
+                Producto.id.not_in(en_uso),
+                Producto.id.not_in(en_compras),
             )
         ).unique()
     )

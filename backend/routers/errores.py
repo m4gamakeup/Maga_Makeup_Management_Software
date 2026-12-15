@@ -10,7 +10,7 @@ def registrar_manejadores(app: FastAPI) -> None:
     @app.exception_handler(ErrorCampo)
     async def error_campo(_: Request, exc: ErrorCampo) -> JSONResponse:
         # Igual que un 422 de Pydantic: el frontend lee el campo del último elemento de `loc`.
-        detalle = [{"type": exc.campo, "loc": ["body", exc.campo], "msg": exc.mensaje}]
+        detalle = [{"type": exc.campo, "loc": ["body", *exc.ruta, exc.campo], "msg": exc.mensaje}]
         return JSONResponse({"detail": detalle}, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
 
     @app.exception_handler(Conflicto)

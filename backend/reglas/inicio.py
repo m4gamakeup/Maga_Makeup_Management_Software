@@ -6,6 +6,8 @@ No es una HU: cada HU nueva agrega aquí lo que aporta al Inicio (CLAUDE.md, "Pa
 
 from datetime import UTC, datetime, timedelta, timezone
 
+from backend.reglas.compras import ESTADO_POR_RECIBIR
+
 ESTADOS_TERMINADOS = frozenset({"entregado", "cerrado"})
 ESTADO_CUOTA_POR_FIJAR = "cuota_inicial_por_fijar"
 ESTADO_ESPERANDO_CUOTA = "esperando_cuota_inicial"
@@ -40,6 +42,11 @@ def contado_sin_pagar(modalidad_pago: str, estado_pago: str | None, estado: str)
 def necesita_compra(requiere_compra: bool, estado: str) -> bool:
     """Pedido en curso con faltantes de inventario: hay que comprarle al proveedor (HU02, HU05)."""
     return requiere_compra and pedido_en_curso(estado)
+
+
+def compra_por_recibir(estado: str) -> bool:
+    """Compra al proveedor que aún no llega a la bodega: la Dueña registra su llegada (HU07)."""
+    return estado == ESTADO_POR_RECIBIR
 
 
 def dias_desde(fecha: datetime, ahora: datetime) -> int:
