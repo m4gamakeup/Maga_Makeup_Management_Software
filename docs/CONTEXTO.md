@@ -174,7 +174,7 @@ Seguimiento del estado de cada HU: tablero **PRODUCT BACKLOG** en Notion (Defini
 5. **Quién registra abonos**: el backlog dice Contador; el modelo verbal dice Dueña. Se decidió que **ambos roles** pueden registrarlos.
 6. **"Local" del cliente (HU13)**: decidido en HU01 (boriss, 29 nov 2026). El cliente tiene dirección de trabajo (obligatoria, con el centro comercial), dirección de residencia (obligatoria) y número de local (opcional).
 7. **Registro de productos**: ninguna HU lo cubría. Se agregó a HU01 con los escenarios E5 y E6 (29 nov 2026); falta que el Product Owner lo confirme.
-8. **Existencias comprometidas (HU02)**: al guardar un pedido no se apartan unidades (decisión de Sergio, 2 dic 2026), así que dos pedidos pueden contar con las mismas unidades y ambos salir *Disponible*. Revisarlo en HU05 (autorizar compra) y HU08 (despacho, que es donde baja la existencia).
+8. **Existencias comprometidas (HU02)**: al guardar un pedido no se apartan unidades (decisión de Sergio, 2 dic 2026), así que dos pedidos pueden contar con las mismas unidades y ambos salir *Disponible*. **HU08** (Magdiel, 14 dic 2026) descuenta las unidades al despachar o marcar *Listo para recoger*, revisando la existencia de ese momento con los productos bloqueados: el segundo pedido no sale si ya no alcanza. Falta revisarlo en HU05 (autorizar compra).
 
 ## 10. El equipo
 

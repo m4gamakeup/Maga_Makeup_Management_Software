@@ -3,7 +3,17 @@
 from fastapi import APIRouter, FastAPI
 
 from backend import __version__
-from backend.routers import auth, cartera, clientes, demo, health, inicio, pedidos, productos
+from backend.routers import (
+    auth,
+    cartera,
+    clientes,
+    demo,
+    despacho,
+    health,
+    inicio,
+    pedidos,
+    productos,
+)
 from backend.routers.errores import registrar_manejadores
 
 app = FastAPI(
@@ -21,6 +31,7 @@ api.include_router(auth.router)
 api.include_router(clientes.router)
 api.include_router(productos.router)
 api.include_router(pedidos.router)
+api.include_router(despacho.router)
 api.include_router(cartera.router)
 api.include_router(inicio.router)
 api.include_router(demo.router)

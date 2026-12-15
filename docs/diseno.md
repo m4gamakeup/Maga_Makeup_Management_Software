@@ -169,7 +169,7 @@ Los conteos y saldos los calcula el backend; el frontend solo los ordena según 
 | HU10, HU11 | Cartera por cobrar; clientes con saldo | Cartera por cobrar; clientes con saldo; clientes con más saldo; deudas de más de 30 días |
 | HU04 (pendiente) | Al fijar la cuota, el pedido sale de *sin cuota inicial fijada*; al registrar su pago, sale de *esperando el pago de la cuota inicial* | — |
 | HU07 (pendiente) | — | Llegada de productos a bodega por registrar |
-| HU08 (pendiente) | Pedidos listos para despachar, en camino o listos para recoger | — |
+| HU08 | Pendiente *Pedidos listos para despachar* (abre `/pedidos?filtro=listo_para_despachar`); listas cortas *En camino* y *Listos para recoger*, con cliente, repartidor y fecha acordada | — (el Contador no despacha) |
 | HU09 (pendiente) | Al confirmar el pago, el pedido sale de *contado sin pago* | — |
 | HU12 (pendiente) | — | Envío de estados de cuenta de la quincena; envíos fallidos (Administrador) |
 | HU14 (pendiente) | — | Abonos de la quincena (indicador); "sin abonar hace más de 30 días" reemplaza a "deudas de más de 30 días" |

@@ -175,6 +175,12 @@ class PedidoSalida(BaseModel):
     fecha_entrega_acordada: datetime | None
     creado_en: datetime
     lineas: list[LineaSalida]
+    # HU08: envío, repartidor, despacho y entrega.
+    costo_envio: int | None = None
+    repartidor_nombre: str | None = None
+    repartidor_telefono: str | None = None
+    despachado_en: datetime | None = None
+    entregado_en: datetime | None = None
 
 
 class PedidoEnLista(BaseModel):
@@ -187,3 +193,4 @@ class PedidoEnLista(BaseModel):
     requiere_compra: bool
     cantidad_productos: int
     creado_en: datetime
+    listo_para_despachar: bool = False  # HU08: cumple pago, existencias y condiciones

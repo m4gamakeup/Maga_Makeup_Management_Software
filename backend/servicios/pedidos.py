@@ -185,6 +185,11 @@ def a_salida(pedido: Pedido) -> PedidoSalida:
         direccion_entrega=pedido.direccion_entrega,
         fecha_entrega_acordada=pedido.fecha_entrega_acordada,
         creado_en=pedido.creado_en,
+        costo_envio=pedido.costo_envio,
+        repartidor_nombre=pedido.repartidor_nombre,
+        repartidor_telefono=pedido.repartidor_telefono,
+        despachado_en=pedido.despachado_en,
+        entregado_en=pedido.entregado_en,
         lineas=[
             LineaSalida(
                 producto_id=linea.producto_id,
@@ -205,6 +210,8 @@ def a_salida(pedido: Pedido) -> PedidoSalida:
 
 
 def a_lista(pedido: Pedido) -> PedidoEnLista:
+    from backend.servicios.despacho import pedido_listo_para_despachar  # evita ciclo
+
     return PedidoEnLista(
         id=pedido.id,
         cliente=_cliente(pedido),
@@ -215,6 +222,7 @@ def a_lista(pedido: Pedido) -> PedidoEnLista:
         requiere_compra=pedido.requiere_compra,
         cantidad_productos=sum(linea.cantidad for linea in pedido.detalle),
         creado_en=pedido.creado_en,
+        listo_para_despachar=pedido_listo_para_despachar(pedido),
     )
 
 

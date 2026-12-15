@@ -28,6 +28,16 @@ class DeudaAntigua(BaseModel):
     dias: int
 
 
+class PedidoPorEntregar(BaseModel):
+    """Un pedido en camino o listo para recoger (HU08), para las listas cortas de la Dueña."""
+
+    id: int
+    cliente: ClienteResumen
+    estado: str
+    fecha_entrega_acordada: datetime | None
+    repartidor_nombre: str | None
+
+
 class Inicio(BaseModel):
     """Indicadores comunes y las listas cortas que cada rol ve primero (docs/diseno.md)."""
 
@@ -42,6 +52,10 @@ class Inicio(BaseModel):
     contado_sin_pagar: int
     requieren_compra: int
     agotados: list[ProductoAgotado]
+    # Dueña: despacho y entrega (HU08).
+    listos_para_despachar: int
+    en_camino: list[PedidoPorEntregar]
+    listos_para_recoger: list[PedidoPorEntregar]
     # Contador: cartera.
     mayor_saldo: list[ClienteConSaldo]
     deudas_antiguas: int
