@@ -10,6 +10,7 @@ import {
   LoaderCircle,
   ReceiptText,
   RotateCw,
+  Send,
   UserX,
 } from "lucide-react";
 
@@ -191,6 +192,20 @@ function Contenido({
               {formatearFechaHora(estado.fecha_consulta)}
             </time>
           </p>
+          {/* HU12 E3: fecha del último estado de cuenta enviado por WhatsApp. */}
+          <p className="mt-1 text-sm text-muted-foreground">
+            {estado.ultimo_envio ? (
+              <>
+                Último envío por WhatsApp:{" "}
+                <time dateTime={estado.ultimo_envio.fecha} className="whitespace-nowrap tabular-nums">
+                  {formatearFechaHora(estado.ultimo_envio.fecha)}
+                </time>
+                {estado.ultimo_envio.simulado && " (prueba, no le llegó)"}
+              </>
+            ) : (
+              "Aún no se le ha enviado el estado de cuenta por WhatsApp."
+            )}
+          </p>
         </div>
         <div className="flex flex-wrap items-start gap-2 md:justify-end">
           {abonables.length > 0 && (
@@ -198,6 +213,9 @@ function Contenido({
               <HandCoins className="size-[18px]" strokeWidth={1.5} aria-hidden="true" />
               Registrar abono
             </button>
+          )}
+          {estado.saldo_total > 0 && (
+            <EnviarWhatsApp clienteId={clienteId} onEnviado={onAbono} />
           )}
           <ExportarPdf clienteId={clienteId} deshabilitado={sinMovimientos} />
         </div>
@@ -533,6 +551,60 @@ function ExportarPdf({ clienteId, deshabilitado }: { clienteId: Id; deshabilitad
           No hay movimientos para exportar.
         </p>
       )}
+      {error && <Nota tono="error">{error}</Nota>}
+      <Toast mensaje={aviso} onCerrar={cerrarAviso} />
+    </div>
+  );
+}
+
+/** HU12 E2: envía el estado de cuenta en PDF por WhatsApp solo a este cliente. */
+function EnviarWhatsApp({ clienteId, onEnviado }: { clienteId: Id; onEnviado: () => void }) {
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const cerrarAviso = useCallback(() => setAviso(null), []);
+
+  async function enviar() {
+    setEnviando(true);
+    setError(null);
+    try {
+      const envio = await api.enviarEstadoCuenta(clienteId);
+      if (envio.estado_entrega === "failed") {
+        setError(`No se pudo enviar: ${envio.error ?? "Meta rechazó el mensaje"}.`);
+      } else {
+        setAviso(
+          envio.simulado
+            ? "Envío registrado en modo de prueba: al cliente no le llega nada."
+            : "Estado de cuenta enviado por WhatsApp.",
+        );
+        onEnviado();
+      }
+    } catch (causa) {
+      setError(
+        causa instanceof ApiError && causa.status === 409
+          ? causa.message
+          : "No pudimos enviar. Intenta de nuevo.",
+      );
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-2 md:items-end">
+      <button
+        type="button"
+        onClick={() => void enviar()}
+        disabled={enviando}
+        className={claseBoton.secundario}
+      >
+        {enviando ? (
+          <LoaderCircle className="size-[18px] animate-spin" strokeWidth={1.5} aria-hidden="true" />
+        ) : (
+          <Send className="size-[18px]" strokeWidth={1.5} aria-hidden="true" />
+        )}
+        {enviando ? "Enviando…" : "Enviar por WhatsApp"}
+      </button>
       {error && <Nota tono="error">{error}</Nota>}
       <Toast mensaje={aviso} onCerrar={cerrarAviso} />
     </div>

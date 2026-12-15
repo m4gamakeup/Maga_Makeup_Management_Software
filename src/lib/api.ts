@@ -118,7 +118,11 @@ export type Cliente = {
 export type ClienteNuevo = Omit<Cliente, "id">;
 
 /** Fila de la sección Clientes: datos del cliente y su saldo pendiente (RN07, lo calcula el backend). */
-export type ClienteEnLista = Cliente & { saldo_pendiente: number };
+export type ClienteEnLista = Cliente & {
+  saldo_pendiente: number;
+  /** HU12 E3: fecha del último estado de cuenta enviado por WhatsApp (null si nunca). */
+  ultimo_envio_estado_cuenta?: string | null;
+};
 
 export type Producto = {
   id: Id;
@@ -317,6 +321,8 @@ export type PedidoEnLista = {
   cuota_inicial: number | null;
   /** HU08: cumple pago, existencias de hoy y condiciones de entrega; solo falta despacharlo. */
   listo_para_despachar: boolean;
+  /** HU09: lo que se paga de contado (total + envío del cliente); `null` si no está pendiente. */
+  valor_pago_contado?: number | null;
 };
 
 // --- HU04 · Cuota inicial ---------------------------------------------------------------
@@ -354,6 +360,11 @@ export type PagoCuota = {
   /** Saldo con el que nació la deuda (HU10); 0 si la cuota cubrió todo el pedido. */
   saldo_deuda: number;
 };
+
+/** HU09 E2, E3: pago de contado, único y por el valor exacto (mismos campos que la cuota). */
+export type PagoContadoNuevo = PagoCuotaNuevo;
+
+export type PagoContado = Omit<PagoCuota, "saldo_deuda">;
 
 // --- HU08 · Despacho y entrega ---------------------------------------------------------
 
@@ -547,6 +558,102 @@ export type EstadoCuenta = {
   compras: CompraEstadoCuenta[];
   /** HU15: todos los movimientos por fecha, el más antiguo primero. */
   movimientos: MovimientoEstadoCuenta[];
+  /** HU12 E3: el último estado de cuenta enviado por WhatsApp (los fallidos no cuentan). */
+  ultimo_envio?: UltimoEnvio | null;
+};
+
+// --- HU12 · Envío del estado de cuenta por WhatsApp -------------------------------------
+
+/** Estado que avisa Meta: enviado, entregado, leído o fallido. */
+export type EstadoEntrega = "sent" | "delivered" | "read" | "failed";
+
+export type UltimoEnvio = { fecha: string; estado_entrega: EstadoEntrega; simulado: boolean };
+
+/** Un envío del historial. `simulado`: modo de prueba, al cliente no le llegó nada. */
+export type Envio = {
+  id: Id;
+  cliente: ClienteResumen;
+  fecha: string;
+  saldo_enviado: number;
+  tipo: "quincenal" | "individual";
+  estado_entrega: EstadoEntrega;
+  simulado: boolean;
+  error: string | null;
+};
+
+export type ClienteOmitido = {
+  cliente: ClienteResumen;
+  saldo: number;
+  motivo: "no_acepta_whatsapp" | "ya_enviado";
+};
+
+export type ResultadoQuincena = {
+  modo_prueba: boolean;
+  enviados: Envio[];
+  fallidos: Envio[];
+  omitidos: ClienteOmitido[];
+};
+
+export type ResumenEnvios = {
+  modo_prueba: boolean;
+  /** AAAA-MM-DD: el día de cobro más reciente (15 o último del mes). */
+  dia_de_cobro: string;
+  envio_quincenal_pendiente: boolean;
+  ultimo_envio_quincenal: string | null;
+  por_enviar: number;
+  no_aceptan: ClienteOmitido[];
+  envios: Envio[];
+};
+
+/** Configuración (solo Administrador). Los secretos nunca llegan: solo si están configurados. */
+export type EstadoWhatsApp = {
+  configurado: boolean;
+  modo_prueba: boolean;
+  /** El interruptor guardado en Configuración. */
+  modo_prueba_guardado: boolean;
+  /** WHATSAPP_TEST_MODE en Vercel: fuerza el modo de prueba. */
+  modo_prueba_entorno: boolean;
+  phone_number_id: string;
+  business_account_id: string;
+  app_id: string;
+  api_version: string;
+  webhook_ruta: string;
+  token_configurado: boolean;
+  /** Últimos 4 caracteres del token, para reconocerlo. */
+  token_final: string;
+  app_secret_configurado: boolean;
+  verify_token_configurado: boolean;
+  /** De dónde sale cada dato: "app" (Configuración), "entorno" (Vercel) o "" (falta). */
+  origen: Record<string, "app" | "entorno" | "">;
+  actualizado_en: string | null;
+  envios_fallidos_15_dias: number;
+  ultimo_evento_webhook: string | null;
+};
+
+/** Lo que escribe el Administrador. Los secretos en blanco conservan el valor guardado. */
+export type ConexionWhatsAppNueva = {
+  phone_number_id: string;
+  business_account_id: string;
+  app_id: string;
+  api_version: string;
+  access_token: string;
+  app_secret: string;
+  verify_token: string;
+  modo_prueba: boolean;
+};
+
+export type SecretoWhatsApp = "access_token" | "app_secret" | "verify_token";
+
+export type PlantillaWhatsApp = {
+  nombre: string;
+  cuando: string;
+  categoria: string;
+  idioma: string;
+  encabezado_documento: boolean;
+  cuerpo: string;
+  pie: string;
+  variables: { numero: number; dato: string; ejemplo: string }[];
+  vista_previa: string;
 };
 
 /** Un archivo descargado de la API, con el nombre que propone el backend. */
@@ -634,6 +741,11 @@ export type Inicio = {
   abonos_quincena: number;
   abonos_quincena_cantidad: number;
   quincena_desde: string;
+  /** HU12: el envío de la quincena por WhatsApp está pendiente, y a cuántos clientes falta. */
+  envio_quincenal_pendiente?: boolean;
+  clientes_por_enviar?: number;
+  /** HU12: envíos fallidos de los últimos 15 días (Administrador). */
+  envios_fallidos?: number;
 };
 
 export const api = {
@@ -715,6 +827,9 @@ export const api = {
   /** HU04 E3 a E5: pago único de la cuota; el pedido pasa a Cuota Inicial Abonada. */
   registrarPagoCuota: (pedidoId: Id, datos: PagoCuotaNuevo) =>
     postJson<PagoCuota>(`/pedidos/${encodeURIComponent(pedidoId)}/pago-cuota-inicial`, datos),
+  /** HU09 E2, E3: pago de contado; el pedido pasa a Pagado. */
+  registrarPagoContado: (pedidoId: Id, datos: PagoContadoNuevo) =>
+    postJson<PagoContado>(`/pedidos/${encodeURIComponent(pedidoId)}/pago-contado`, datos),
   pedido: (id: Id, init?: RequestInit) => request<Pedido>(`/pedidos/${encodeURIComponent(id)}`, init),
   verificarDespacho: (id: Id, init?: RequestInit) =>
     request<VerificacionDespacho>(`/pedidos/${encodeURIComponent(id)}/despacho`, init),
@@ -753,6 +868,21 @@ export const api = {
   borrarDemo: () => request<DemoBorrada>("/demo/sprint1", { method: "DELETE" }),
   registrarAbono: (deudaId: Id, datos: AbonoNuevo) =>
     postJson<AbonoRegistrado>(`/deudas/${encodeURIComponent(String(deudaId))}/abonos`, datos),
+  /** HU12: quincena actual, clientes por enviar y el historial de envíos. */
+  envios: (init?: RequestInit) => request<ResumenEnvios>("/envios", init),
+  /** HU12 E1: estado de cuenta a todos los clientes con saldo que aceptan WhatsApp. */
+  enviarQuincena: () => postJson<ResultadoQuincena>("/envios/quincena", {}),
+  /** HU12 E2: estado de cuenta a un solo cliente. */
+  enviarEstadoCuenta: (clienteId: Id) =>
+    postJson<Envio>(`/clientes/${encodeURIComponent(clienteId)}/envio-estado-de-cuenta`, {}),
+  estadoWhatsApp: (init?: RequestInit) => request<EstadoWhatsApp>("/whatsapp/estado", init),
+  guardarWhatsApp: (datos: ConexionWhatsAppNueva) =>
+    postJson<EstadoWhatsApp>("/whatsapp/configuracion", datos, "PUT"),
+  borrarSecretoWhatsApp: (campo: SecretoWhatsApp) =>
+    request<EstadoWhatsApp>(`/whatsapp/configuracion/${campo}`, { method: "DELETE" }),
+  probarWhatsApp: () => postJson<{ numero: string }>("/whatsapp/probar", {}),
+  plantillasWhatsApp: (init?: RequestInit) =>
+    request<PlantillaWhatsApp[]>("/whatsapp/plantillas", init),
   estadoDeCuentaPdf: (clienteId: Id) =>
     requestArchivo(
       `/clientes/${encodeURIComponent(clienteId)}/estado-de-cuenta.pdf`,

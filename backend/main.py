@@ -10,6 +10,7 @@ from backend.routers import (
     compras,
     demo,
     despacho,
+    envios,
     health,
     inicio,
     pedidos,
@@ -17,6 +18,7 @@ from backend.routers import (
     proveedores,
 )
 from backend.routers.errores import registrar_manejadores
+from backend.whatsapp import webhook
 
 app = FastAPI(
     title="Maga Make Up API",
@@ -39,5 +41,7 @@ api.include_router(cartera.router)
 api.include_router(compras.router)
 api.include_router(inicio.router)
 api.include_router(demo.router)
+api.include_router(envios.router)
+api.include_router(webhook.router)
 
 app.include_router(api)

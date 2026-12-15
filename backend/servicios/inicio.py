@@ -32,6 +32,7 @@ from backend.schemas.inicio import (
     ProductoAgotado,
 )
 from backend.schemas.pedidos import ClienteResumen
+from backend.servicios import envios as servicio_envios
 from backend.servicios.autorizacion import avisos_sin_proveedor
 from backend.servicios.cartera import lista_deudores
 from backend.servicios.despacho import pedido_listo_para_despachar
@@ -149,4 +150,7 @@ def resumen(session: Session, ahora: datetime | None = None) -> Inicio:
         abonos_quincena=int(abonado),
         abonos_quincena_cantidad=int(cantidad_abonos),
         quincena_desde=desde,
+        envio_quincenal_pendiente=servicio_envios.quincena_pendiente(session, ahora),
+        clientes_por_enviar=servicio_envios.clientes_por_enviar(session, ahora),
+        envios_fallidos=servicio_envios.envios_fallidos(session, ahora),
     )

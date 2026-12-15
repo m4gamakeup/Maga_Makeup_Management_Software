@@ -135,7 +135,7 @@ Secciones del menú y su ruta (`src/app/(panel)/...`):
 | Compras | `/compras` | HU07 y HU05 (las compras que crea al autorizar) |
 | Proveedores | `/proveedores` | HU06 (en celular va dentro de *Más*) |
 | Envíos WhatsApp | `/envios` | HU12 (y avisos de pedido cuando tengan HU) |
-| Configuración (solo Administrador) | `/configuracion` | Sin HU todavía: Cloud API, plantillas y estado del sistema (ver sección 6) |
+| Configuración (solo Administrador) | `/configuracion` | HU12: pestañas *Cloud API* y *Plantillas* (ver sección 6). El estado del sistema sigue en el Inicio del Administrador |
 
 Una sección aparece en el menú cuando su primera HU está en `main` (Clientes, que no tiene HU, cuando su PR está en `main`).
 
@@ -174,14 +174,14 @@ Los conteos y saldos los calcula el backend; el frontend solo los ordena según 
 | HU06 | Acceso rápido a *Proveedores*. El registro no crea pendientes ni conteos | — (no usan proveedores en su panel) |
 | HU07 | Compras al proveedor por recibir en bodega (pendiente que abre `/compras?filtro=por_recibir`) | — (la llegada la registra la Dueña) |
 | HU08 | Pendiente *Pedidos listos para despachar* (abre `/pedidos?filtro=listo_para_despachar`); listas cortas *En camino* y *Listos para recoger*, con cliente, repartidor y fecha acordada | — (el Contador no despacha) |
-| HU09 (pendiente) | Al confirmar el pago, el pedido sale de *contado sin pago* | — |
-| HU12 (pendiente) | — | Envío de estados de cuenta de la quincena; envíos fallidos (Administrador) |
+| HU09 | Al registrar el pago, el pedido sale de *contado sin pago*; ese pendiente abre `/pedidos?filtro=pendiente_de_pago`, donde cada pedido tiene su botón *Registrar pago* | — |
+| HU12 | — | Pendiente *clientes esperan el estado de cuenta de la quincena* desde el día de cobro (15 o último del mes) hasta que se haga (abre `/envios`). Administrador: además *envíos de WhatsApp fallidos en 15 días*, primero en su lista |
 | HU14 | — | Abonos de esta quincena (indicador, desde el 1 o el 16); "Sin abonar hace más de 30 días" (cuenta desde el último abono) reemplaza a "Deudas de más de 30 días" |
 | HU15 | — | No agrega un indicador nuevo: el estado de cuenta se arma en cada consulta, así que *cartera por cobrar*, *clientes con saldo* y *clientes con más saldo* ya reflejan cada deuda y abono. Lo nuevo es la lista de **Movimientos** dentro del estado de cuenta de cada cliente |
 
 ### Configuración (solo Administrador)
 
-Ruta `/configuracion`, con tres pestañas en un control segmentado:
+Ruta `/configuracion`, con tres pestañas en un control segmentado. **Implementado con HU12** (15 dic 2026): *Cloud API* y *Plantillas*; el estado del sistema sigue en el Inicio del Administrador. **Cambio de Sergio (15 dic 2026):** en *Cloud API* el Administrador sí escribe el token, los IDs y los secretos (formulario *Conexión con Meta*, campos de contraseña; un campo en blanco conserva el valor guardado; botón *Quitar*). Se guardan cifrados y nunca se vuelven a mostrar: solo *Guardado en la app* / *Configurado en Vercel* y los últimos 4 caracteres del token. El interruptor *Modo de prueba* también está ahí (`WHATSAPP_TEST_MODE` lo fuerza).
 
 1. **Estado del sistema**
    - Cuatro tarjetas de servicio: API del sistema, base de datos, webhook de WhatsApp y Cloud API de Meta. Cada una con un badge de estado y una línea de detalle ("Último evento hace 3 min", "9 de 1.000 conversaciones hoy").
@@ -189,7 +189,7 @@ Ruta `/configuracion`, con tres pestañas en un control segmentado:
    - *Usuarios*: nombre, rol (badge), documento enmascarado (`•••• 4050`) y último acceso. Las cuentas se siguen creando desde el backend; aquí solo se consultan.
 2. **Cloud API**
    - Datos de la conexión: número que envía, ID del número, ID de la cuenta de WhatsApp Business, versión de la Graph API y la ruta del webhook (con botón *Copiar*).
-   - Los secretos (`WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`) **nunca se muestran ni se editan en el panel**: solo un badge *Configurado* / *Falta configurar* y la nota de que se cambian en las variables de entorno de Vercel ([ADR 0002](decisiones/0002-whatsapp-cloud-api.md)).
+   - Los secretos (token, secreto de la app, token de verificación) **se escriben en el panel pero nunca se muestran**: se guardan cifrados y solo se ve si están configurados (cambio del 15 dic 2026, [ADR 0002](decisiones/0002-whatsapp-cloud-api.md)).
    - Botón principal *Probar conexión*, que confirma con un toast o muestra el error de Meta en español.
    - Ajustes de envío: *Modo de prueba* (interruptor; con él activo, aviso de que los clientes no reciben nada), hora del envío quincenal (control segmentado) y uso del número en 24 horas (barra).
 3. **Plantillas**

@@ -12,7 +12,9 @@ import {
   PackageSearch,
   PackageX,
   RotateCw,
+  Send,
   ShoppingCart,
+  TriangleAlert,
   Truck,
   type LucideProps,
 } from "lucide-react";
@@ -114,10 +116,30 @@ function pendientesDe(rol: Role, d: Inicio): Pendiente[] {
     ruta: "/cartera",
     Icono: Clock,
   };
+  // HU12: el envío de la quincena por WhatsApp, desde el día de cobro hasta que se haga.
+  const quincena: Pendiente = {
+    clave: "envio-quincena",
+    cuantos: d.envio_quincenal_pendiente ? Math.max(d.clientes_por_enviar ?? 0, 1) : 0,
+    texto: (n) =>
+      d.clientes_por_enviar
+        ? `${plural(n, "cliente espera", "clientes esperan")} el estado de cuenta de la quincena`
+        : "Envío del estado de cuenta de la quincena sin hacer",
+    ruta: "/envios",
+    Icono: Send,
+  };
+  const fallidos: Pendiente = {
+    clave: "envios-fallidos",
+    cuantos: d.envios_fallidos ?? 0,
+    texto: (n) => `${plural(n, "envío", "envíos")} de WhatsApp ${plural(n, "fallido", "fallidos")} en 15 días`,
+    ruta: "/envios",
+    Icono: TriangleAlert,
+  };
   const orden =
     rol === "duena"
       ? [despachar, cuotaPorFijar, cuota, contado, compra, sinProveedor, porRecibir, agotados]
-      : [antiguas, agotados];
+      : rol === "admin"
+        ? [fallidos, quincena, antiguas, agotados]
+        : [quincena, antiguas, agotados];
   return orden.filter((p) => p.cuantos > 0);
 }
 
