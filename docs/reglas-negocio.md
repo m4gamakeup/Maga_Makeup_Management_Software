@@ -137,7 +137,7 @@ HU relacionadas: HU13, HU16.
 ## Otras reglas de los criterios de aceptación
 
 - **Teléfono del cliente** obligatorio y único (HU01).
-- **Proveedor** único por teléfono; nombre y teléfono obligatorios (HU06).
+- **Proveedor** único por teléfono; nombre y teléfono obligatorios (HU06). El teléfono es celular (10 dígitos, empieza por 3) o fijo de Medellín (604 + 7 dígitos), y se compara normalizado (sin espacios ni +57). Los productos que ofrece son opcionales; cada uno lleva su precio de compra y no se repite. Al editar, no se le puede quitar a un producto su único precio de compra (decisiones de boriss, 14 dic 2026).
 - **Total del pedido** = Σ cantidad × valor unitario; se recalcula con cada cambio (HU03).
 - **Inventario**: existencia ≥ cantidad pedida → *Disponible*; si no, se muestran la existencia y las unidades que faltan y el pedido requiere compra (HU02). La verificación se hace al guardar el pedido y queda registrada; no aparta ni descuenta unidades. Un producto con existencia 0 está *Agotado*.
 - **Productos y proveedores**: un producto es único por nombre + marca + peso. Si llega de varios proveedores a precios distintos, es el mismo producto con un precio de compra por proveedor (nunca se registra otra vez). Tiene al menos un precio, no repite proveedores y admite máximo un precio "sin proveedor". El precio de compra de referencia es el **más alto** de sus proveedores; si el precio de venta queda por debajo, se avisa sin bloquear (decisión de Sergio, 2 dic 2026).
