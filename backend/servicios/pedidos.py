@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from backend.modelos import Cliente, DetallePedido, Pedido, Producto, User
 from backend.reglas.autorizacion import aviso_autorizacion
 from backend.reglas.inventario import ItemInventario, verificar_inventario
+from backend.reglas.pago import espera_pago_contado, valor_pago_contado
 from backend.reglas.pedido import (
     LineaPedido,
     agrupar_lineas,
@@ -245,7 +246,16 @@ def a_lista(pedido: Pedido, sin_proveedor: str | None = None) -> PedidoEnLista:
         creado_en=pedido.creado_en,
         cuota_inicial=pedido.cuota_inicial,
         listo_para_despachar=pedido_listo_para_despachar(pedido),
+        valor_pago_contado=(
+            valor_pago_contado(pedido.total, pedido.costo_envio, _unidades(pedido))
+            if espera_pago_contado(pedido.modalidad_pago, pedido.estado_pago)
+            else None
+        ),
     )
+
+
+def _unidades(pedido: Pedido) -> int:
+    return sum(linea.cantidad for linea in pedido.detalle)
 
 
 def obtener_pedido(session: Session, pedido_id: int) -> Pedido | None:

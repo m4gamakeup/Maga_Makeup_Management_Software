@@ -72,3 +72,8 @@ class Inicio(BaseModel):
     abonos_quincena: int
     abonos_quincena_cantidad: int
     quincena_desde: datetime
+    # Contador: envío del estado de cuenta de la quincena por WhatsApp (HU12).
+    envio_quincenal_pendiente: bool = False
+    clientes_por_enviar: int = 0
+    # Administrador: envíos de WhatsApp fallidos en los últimos 15 días (HU12).
+    envios_fallidos: int = 0

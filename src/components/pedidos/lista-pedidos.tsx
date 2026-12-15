@@ -15,6 +15,7 @@ import { avisoPedidoRegistrado } from "./aviso-pedido";
 import { accionCuota, PanelCuotaInicial, type AccionCuota } from "./cuota-inicial";
 import { DetallePedido } from "./detalle-pedido";
 import { NuevoPedido } from "./nuevo-pedido";
+import { esperaPagoContado, PanelPagoContado } from "./pago-contado";
 
 /**
  * Un estado del pedido, los pedidos con faltantes (HU02), los de contado sin pagar (HU09) o,
@@ -87,6 +88,8 @@ export function ListaPedidos() {
   const [cuota, setCuota] = useState<{ pedido: PedidoEnLista; accion: AccionCuota } | null>(
     null,
   );
+  // HU09: pedido de contado al que se le registra el pago.
+  const [pagoContado, setPagoContado] = useState<PedidoEnLista | null>(null);
 
   const cargar = useCallback(async (signal?: AbortSignal) => {
     setCarga({ tipo: "cargando" });
@@ -146,8 +149,29 @@ export function ListaPedidos() {
     void cargar();
   }
 
-  /** HU04: "Fijar cuota" o "Registrar pago" según el estado; nada si no hay cuota pendiente. */
+  function pagoGuardado(texto: string) {
+    setPagoContado(null);
+    setAviso(texto);
+    void cargar();
+  }
+
+  /** HU04: "Fijar cuota" o "Registrar pago" según el estado; HU09: "Registrar pago" de contado. */
   function botonCuota(pedido: PedidoEnLista) {
+    if (esperaPagoContado(pedido)) {
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation(); // en escritorio la fila abre el detalle (HU08)
+            setPagoContado(pedido);
+          }}
+          className={cn(claseBoton.secundario, "h-9 px-2.5 text-[13px]")}
+        >
+          <HandCoins className="size-4" strokeWidth={1.5} aria-hidden="true" />
+          Registrar pago
+        </button>
+      );
+    }
     const accion = accionCuota(pedido);
     if (!accion) return null;
     return (
@@ -316,7 +340,9 @@ export function ListaPedidos() {
                   </p>
                 )}
                 </button>
-                {accionCuota(pedido) && <div className="px-4 pb-3">{botonCuota(pedido)}</div>}
+                {(accionCuota(pedido) || esperaPagoContado(pedido)) && (
+                  <div className="px-4 pb-3">{botonCuota(pedido)}</div>
+                )}
               </li>
             ))}
           </ul>
@@ -387,7 +413,9 @@ export function ListaPedidos() {
                             </span>
                           </p>
                         )}
-                      {accionCuota(pedido) && <div className="mt-2">{botonCuota(pedido)}</div>}
+                      {(accionCuota(pedido) || esperaPagoContado(pedido)) && (
+                        <div className="mt-2">{botonCuota(pedido)}</div>
+                      )}
                       {pedido.aviso_compra && <AvisoCompra texto={pedido.aviso_compra} />}
                     </td>
                   </tr>
@@ -419,6 +447,11 @@ export function ListaPedidos() {
         onCambiarAccion={(accion) => setCuota((c) => (c ? { ...c, accion } : c))}
         onCerrar={() => setCuota(null)}
         onGuardado={cuotaGuardada}
+      />
+      <PanelPagoContado
+        pedido={pagoContado}
+        onCerrar={() => setPagoContado(null)}
+        onGuardado={pagoGuardado}
       />
       <Toast mensaje={aviso} onCerrar={() => setAviso(null)} />
     </>

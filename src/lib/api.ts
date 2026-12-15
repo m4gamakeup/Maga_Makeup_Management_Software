@@ -317,6 +317,8 @@ export type PedidoEnLista = {
   cuota_inicial: number | null;
   /** HU08: cumple pago, existencias de hoy y condiciones de entrega; solo falta despacharlo. */
   listo_para_despachar: boolean;
+  /** HU09: lo que se paga de contado (total + envío del cliente); `null` si no está pendiente. */
+  valor_pago_contado?: number | null;
 };
 
 // --- HU04 · Cuota inicial ---------------------------------------------------------------
@@ -354,6 +356,11 @@ export type PagoCuota = {
   /** Saldo con el que nació la deuda (HU10); 0 si la cuota cubrió todo el pedido. */
   saldo_deuda: number;
 };
+
+/** HU09 E2, E3: pago de contado, único y por el valor exacto (mismos campos que la cuota). */
+export type PagoContadoNuevo = PagoCuotaNuevo;
+
+export type PagoContado = Omit<PagoCuota, "saldo_deuda">;
 
 // --- HU08 · Despacho y entrega ---------------------------------------------------------
 
@@ -715,6 +722,9 @@ export const api = {
   /** HU04 E3 a E5: pago único de la cuota; el pedido pasa a Cuota Inicial Abonada. */
   registrarPagoCuota: (pedidoId: Id, datos: PagoCuotaNuevo) =>
     postJson<PagoCuota>(`/pedidos/${encodeURIComponent(pedidoId)}/pago-cuota-inicial`, datos),
+  /** HU09 E2, E3: pago de contado; el pedido pasa a Pagado. */
+  registrarPagoContado: (pedidoId: Id, datos: PagoContadoNuevo) =>
+    postJson<PagoContado>(`/pedidos/${encodeURIComponent(pedidoId)}/pago-contado`, datos),
   pedido: (id: Id, init?: RequestInit) => request<Pedido>(`/pedidos/${encodeURIComponent(id)}`, init),
   verificarDespacho: (id: Id, init?: RequestInit) =>
     request<VerificacionDespacho>(`/pedidos/${encodeURIComponent(id)}/despacho`, init),
