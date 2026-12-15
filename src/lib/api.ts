@@ -189,6 +189,36 @@ export type ProductoNuevo = {
 
 export type Proveedor = { id: Id; nombre: string };
 
+// --- HU06 · Proveedores -----------------------------------------------------------------
+
+/** Un producto que ofrece el proveedor y a qué precio se le compra. */
+export type ProductoOfrecido = { producto_id: Id; precio_compra: number | null };
+
+/** Registrar o editar un proveedor (HU06). Los productos son opcionales. */
+export type ProveedorNuevo = { nombre: string; telefono: string; productos: ProductoOfrecido[] };
+
+export type ProveedorEnLista = {
+  id: Id;
+  nombre: string;
+  telefono: string;
+  /** Cuántos productos ofrece. */
+  productos: number;
+};
+
+export type ProveedorDetalle = {
+  id: Id;
+  nombre: string;
+  telefono: string;
+  productos: {
+    producto_id: Id;
+    nombre: string;
+    marca: string;
+    peso: string | null;
+    precio_compra: number;
+    activo: boolean;
+  }[];
+};
+
 export type ClienteResumen = Pick<Cliente, "id" | "nombre" | "telefono">;
 
 export type PedidoNuevo = {
@@ -264,6 +294,62 @@ export type PedidoEnLista = {
   requiere_compra: boolean;
   cantidad_productos: number;
   creado_en: string;
+};
+
+// --- HU07 · Compras al proveedor y llegada de productos -------------------------------
+
+/** Valores de compras.estado (docs/arquitectura.md, "Compras y llegada de productos"). */
+export type EstadoCompra = "por_recibir" | "recibida" | "recibida_con_novedades";
+
+/** Un producto de una compra. Lo recibido, aprobado, rechazado y faltante es null mientras la
+ * compra está por recibir; faltantes = compradas − recibidas, rechazadas = recibidas − aprobadas. */
+export type LineaCompra = {
+  producto_id: Id;
+  nombre: string;
+  marca: string;
+  peso: string | null;
+  imagen_url: string;
+  cantidad_comprada: number;
+  precio_compra: number;
+  subtotal: number;
+  cantidad_recibida: number | null;
+  cantidad_aprobada: number | null;
+  cantidad_rechazada: number | null;
+  cantidad_faltante: number | null;
+  observaciones: string | null;
+};
+
+/** Compra al proveedor. Los totales los calcula el backend. */
+export type Compra = {
+  id: Id;
+  proveedor: Proveedor;
+  pedido_id: Id | null;
+  estado: EstadoCompra;
+  creada_en: string;
+  registrada_por: string | null;
+  recibida_en: string | null;
+  recibida_por: string | null;
+  total: number;
+  unidades_compradas: number;
+  unidades_aprobadas: number | null;
+  unidades_rechazadas: number | null;
+  unidades_faltantes: number | null;
+  lineas: LineaCompra[];
+};
+
+export type CompraNueva = {
+  proveedor_id: Id | null;
+  lineas: { producto_id: Id; cantidad_comprada: number | null; precio_compra: number | null }[];
+};
+
+/** La llegada de una compra: una línea por cada producto, en el orden de la compra. */
+export type LlegadaNueva = {
+  lineas: {
+    producto_id: Id;
+    cantidad_recibida: number | null;
+    cantidad_aprobada: number | null;
+    observaciones: string | null;
+  }[];
 };
 
 // --- HU10 · Cartera -------------------------------------------------------------------
@@ -394,6 +480,8 @@ export type Inicio = {
   esperando_cuota_inicial: number;
   contado_sin_pagar: number;
   requieren_compra: number;
+  /** HU07: compras al proveedor que aún no llegan a la bodega. */
+  compras_por_recibir: number;
   agotados: { id: Id; nombre: string; marca: string }[];
   mayor_saldo: { cliente: ClienteResumen; saldo: number; deudas: number }[];
   deudas_antiguas: number;
@@ -460,6 +548,15 @@ export const api = {
   ajustarExistencia: (id: Id, datos: AjusteNuevo) =>
     postJson<Producto>(`/productos/${encodeURIComponent(id)}/ajustes`, datos),
   proveedores: (init?: RequestInit) => request<Proveedor[]>("/proveedores", init),
+  /** HU06: todos los proveedores por nombre, con cuántos productos ofrecen. */
+  listaProveedores: (init?: RequestInit) =>
+    request<ProveedorEnLista[]>("/proveedores/lista", init),
+  proveedor: (id: Id, init?: RequestInit) =>
+    request<ProveedorDetalle>(`/proveedores/${encodeURIComponent(id)}`, init),
+  registrarProveedor: (datos: ProveedorNuevo) =>
+    postJson<ProveedorDetalle>("/proveedores", datos),
+  editarProveedor: (id: Id, datos: ProveedorNuevo) =>
+    postJson<ProveedorDetalle>(`/proveedores/${encodeURIComponent(id)}`, datos, "PUT"),
   /** Pedidos, el más reciente primero. Con `clienteId`, solo los de ese cliente (sección Clientes). */
   pedidos: (init?: RequestInit, clienteId?: Id) =>
     request<PedidoEnLista[]>(
@@ -474,6 +571,14 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(datos),
     }),
+
+  /** HU07: compras al proveedor, la más reciente primero (hasta 200). */
+  compras: (init?: RequestInit) => request<Compra[]>("/compras", init),
+  compra: (id: Id, init?: RequestInit) =>
+    request<Compra>(`/compras/${encodeURIComponent(id)}`, init),
+  registrarCompra: (datos: CompraNueva) => postJson<Compra>("/compras", datos),
+  registrarLlegada: (id: Id, datos: LlegadaNueva) =>
+    postJson<Compra>(`/compras/${encodeURIComponent(id)}/llegada`, datos),
 
   deudas: (estado?: EstadoDeuda, init?: RequestInit) =>
     request<DeudaEnLista[]>(estado ? `/deudas?estado=${estado}` : "/deudas", init),

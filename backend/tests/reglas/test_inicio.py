@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from backend.reglas.inicio import (
+    compra_por_recibir,
     contado_sin_pagar,
     cuota_inicial_por_fijar,
     deuda_antigua,
@@ -44,6 +45,13 @@ def test_inicio_duena_ve_pedidos_con_faltantes_en_curso() -> None:
     assert necesita_compra(True, "registrado")
     assert not necesita_compra(False, "registrado")
     assert not necesita_compra(True, "entregado")
+
+
+def test_inicio_duena_ve_compras_por_recibir() -> None:
+    # HU07: la compra espera que la Dueña registre su llegada; al llegar sale del pendiente.
+    assert compra_por_recibir("por_recibir")
+    assert not compra_por_recibir("recibida")
+    assert not compra_por_recibir("recibida_con_novedades")
 
 
 def test_inicio_contador_ve_deudas_de_mas_de_30_dias() -> None:

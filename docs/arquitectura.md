@@ -106,8 +106,8 @@ Cada HU crea las tablas que necesita en su migración. Esta es la forma acordada
 | `pedidos` | `id` (el número del pedido, #1, #2...), `cliente_id`, `modalidad_pago` (`contado` \| `credito`), `estado`, `estado_pago`, `total`, `cuota_inicial`, `requiere_compra`, `modalidad_entrega` (`domicilio` \| `bodega`), `direccion_entrega`, `fecha_entrega_acordada`, `costo_envio`, `mensajero_id`, `creado_en` | HU01–HU05, HU08, HU09 |
 | `detalle_pedido` | `pedido_id`, `producto_id`, `cantidad` (> 0), `valor_unitario`, `existencia_al_registrar` (≥ 0), `faltantes` (0 a `cantidad`); las dos últimas son lo que verificó HU02 al guardar y quedan en `null` en pedidos anteriores | HU01, HU02, HU03 |
 | `pagos` | `id`, `pedido_id`, `tipo` (`cuota_inicial` \| `contado`), `valor`, `fecha`, `medio`, `comprobante`, `registrado_por` | HU04, HU09 |
-| `compras` | `id`, `proveedor_id`, `pedido_id` (opcional), `fecha`, `estado` | HU05, HU07 |
-| `detalle_compra` | `compra_id`, `producto_id`, `cantidad_comprada`, `cantidad_recibida`, `calidad` (`aprobada` \| `rechazada`), `observaciones`, `precio_compra` | HU07 |
+| `compras` | `id` (el número de la compra), `proveedor_id` (obligatorio), `pedido_id` (opcional, para HU05), `estado` (`por_recibir` \| `recibida` \| `recibida_con_novedades`), `registrada_por`, `creada_en`, `recibida_por`, `recibida_en` (null mientras está por recibir) | HU07, HU05 |
+| `detalle_compra` | `id`, `compra_id`, `producto_id` (único por compra), `cantidad_comprada` (> 0), `precio_compra` (> 0), `cantidad_recibida` (0 a comprada), `cantidad_aprobada` (0 a recibida) y `observaciones`; las tres últimas en null hasta la llegada. Faltantes = comprada − recibida; rechazadas = recibida − aprobada (se calculan, no se guardan) | HU07 |
 | `mensajeros` | `id`, `nombre`, `telefono` | HU08 |
 | `deudas` | `id`, `pedido_id` (único), `cliente_id`, `valor_total` (total del pedido), `cuota_inicial` (0 si no hubo), `costo_envio` (envío cargado al cliente, RN03), `saldo` (nace en `valor_total + costo_envio − cuota_inicial`), `estado` (`abierta` \| `cerrada`), `creada_en`, `cerrada_en` | HU10, HU16 |
 | `abonos` | `id`, `deuda_id`, `valor` (> 0), `fecha`, `medio`, `comprobante`, `registrado_por` | HU14 |
@@ -128,6 +128,15 @@ Vistas derivadas (no se guardan a mano, así se cumple RN07):
 - El estado inicial lo decide `estado_inicial` (`backend/reglas/pedido.py`, HU03): un pedido a crédito con total ≥ $100.000 queda en `cuota_inicial_por_fijar` si se guarda sin valor de cuota, o en `esperando_cuota_inicial` si la cuota se fija al registrarlo (HU04); los demás quedan en `registrado` (contado con `estado_pago = pendiente_de_pago`).
 - La respuesta de `POST /api/pedidos` incluye `requiere_cuota_inicial` (RN01).
 - La imagen del producto llega en base64 dentro del JSON (JPG, PNG o WebP de máximo 2 MB) para no agregar dependencias de formularios multipart. El backend la sube al bucket privado `productos` (necesita `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`); sin ellas, en local se guarda en `IMAGENES_DIR` y en Vercel responde `503`. El navegador la pide a `/api/productos/{id}/imagen`, que exige sesión.
+
+### Registrar proveedor (HU06)
+
+- Endpoints (`current_user`, los tres roles): `POST /api/proveedores` (201), `GET /api/proveedores/lista` (nombre, teléfono y cuántos productos ofrece), `GET /api/proveedores/{id}` (detalle con los productos y su precio) y `PUT /api/proveedores/{id}` (editar, decisión de boriss, 14 dic 2026). `GET /api/proveedores` (id y nombre para los selectores de Inventario) sigue igual en `routers/productos.py`.
+- Cuerpo de registrar y editar: `{ "nombre", "telefono", "productos": [{ "producto_id", "precio_compra" }] }`. `productos` es opcional (lista vacía).
+- **Teléfono** (`backend/reglas/proveedor.py`): se normaliza como el del cliente (quita espacios, puntos, guiones, paréntesis y +57) y debe ser celular de 10 dígitos que empieza por 3 o fijo de Medellín (604 + 7 dígitos). Es único: `409` con `campo: "telefono"`, el mensaje "Ya hay un proveedor registrado con ese teléfono: *Nombre*" y `existente_id` para abrirlo.
+- **Productos que ofrece**: son filas de `producto_proveedores` (no hay tabla nueva ni migración). Solo productos que existen, sin repetir y con precio de compra > 0. Se guardan en la **misma transacción** que el proveedor y se recalcula el precio de referencia de cada producto (el más alto).
+- **Editar**: actualiza el precio de los productos que siguen, agrega los nuevos y quita los demás. No deja quitar un producto si este proveedor es su único precio de compra (`422` en `productos`), porque un producto siempre tiene al menos uno.
+- Errores `422`: `nombre` ("Escribe el nombre del proveedor."), `telefono` ("Escribe el teléfono del proveedor." o el formato), `productos` (repetido, inexistente o único precio) y `precio_compra` de cada producto. Si faltan nombre y teléfono, llegan los dos.
 
 ### Calcular total (HU03)
 
@@ -162,6 +171,29 @@ Pedido de Sergio (2 dic 2026), migración `20261202144427_inventario_editar_prod
 - **Pedidos:** un producto desactivado no entra a pedidos nuevos (`422` en `lineas`: "X está desactivado. Quítalo del pedido o reactívalo en Inventario."). Cambiar el precio de venta no cambia los pedidos guardados (cada línea guarda su `valor_unitario`).
 - `ProductoSalida` cambió: `proveedor_id` y `proveedor_nombre` se reemplazaron por `proveedores` (`[{proveedor_id, proveedor_nombre, precio_compra}]`, del más alto al más bajo) y se agregó `activo`. `imagen_url` lleva `?v=` para que el navegador no muestre la imagen anterior desde su caché.
 - **Para HU05 y HU07:** qué proveedor se usa en cada compra lo deciden esas HU, eligiendo entre las filas de `producto_proveedores` del producto. Si una compra llega a otro precio, se actualiza la fila de ese proveedor (y así el precio de referencia).
+
+### Compras y llegada de productos (HU07)
+
+Decisiones del Product Owner (Alejandro, 12 dic 2026), porque HU05 aún no creaba las compras:
+
+- **Primero la compra, después la llegada.** La Dueña registra la compra al proveedor (`por_recibir`) con el proveedor y, por producto, la cantidad y el precio de compra. La existencia no cambia hasta la llegada. **HU05** debe crear sus compras en estas mismas tablas (con `pedido_id`), no en otras.
+- **Revisión de calidad por unidades.** En la llegada se anota, por producto, cuántas unidades llegaron y cuántas pasan la revisión. Solo las aprobadas suben a `productos.existencia`. Si hay rechazadas, las observaciones son obligatorias.
+- **La compra se cierra en su llegada**, aunque falten unidades: queda `recibida` si llegó todo y todo pasó la revisión, o `recibida_con_novedades` si faltó o se rechazó algo. Lo que llegue después se registra como otra compra. No pueden llegar más unidades de las compradas; un producto puede llegar en 0 (faltan todas), pero cada llegada necesita al menos una unidad.
+- **Producto nuevo (E2):** se registra con los mismos datos de HU01 (`POST /api/productos`, con imagen) y existencia 0, desde el panel de la compra y con el proveedor de la compra. Al registrar la llegada queda con las unidades aprobadas. "Referencia" del escenario = marca + peso.
+- **Precio:** al registrar la llegada, para cada producto que llegó (al menos una unidad), el precio de la compra queda como el precio de ese proveedor en `producto_proveedores` (se agrega la fila si no estaba) y se recalcula el precio de referencia (el más alto).
+
+Reglas en `backend/reglas/compras.py` (con pruebas en `backend/tests/reglas/test_compras.py`): `unidades_faltantes`, `unidades_rechazadas`, `unidades_que_suben`, `error_en_linea_de_llegada`, `llegada_vacia`, `estado_tras_llegada`, `total_compra` y `primer_repetido`.
+
+Endpoints (`current_user`; los tres roles pueden usarlos):
+
+- `GET /api/compras?estado=por_recibir|recibida|recibida_con_novedades`: las más recientes primero, hasta 200.
+- `POST /api/compras` `{ proveedor_id, lineas: [{ producto_id, cantidad_comprada, precio_compra }] }` → `201`. `422` por campo con la ruta de la línea (`lineas.2.cantidad_comprada`): cantidad o precio en 0, negativos o no numéricos (E5), producto repetido, desactivado o inexistente, proveedor inexistente.
+- `GET /api/compras/{id}`: `404` "La compra no existe.".
+- `POST /api/compras/{id}/llegada` `{ lineas: [{ producto_id, cantidad_recibida, cantidad_aprobada, observaciones }] }`, una línea por cada producto de la compra. En **una transacción** con la compra y los productos bloqueados (`FOR UPDATE`): guarda lo recibido, suma las aprobadas a la existencia, actualiza el precio del proveedor y cierra la compra. `409` "Esta compra ya se recibió…" si ya tenía llegada.
+- `CompraSalida`: `proveedor`, `estado`, `total`, `unidades_compradas`, `unidades_aprobadas`, `unidades_rechazadas` y `unidades_faltantes` (null mientras está por recibir), quién y cuándo la registró y la recibió, y `lineas` con `subtotal`, `cantidad_rechazada` y `cantidad_faltante` calculados por el backend.
+- `ErrorCampo` (servicios) acepta `ruta` (p. ej. `("lineas", 2)`), para que un `422` que se descubre con la base de datos llegue al campo exacto de la línea, igual que los de Pydantic.
+- Inicio: `GET /api/inicio` trae `compras_por_recibir` (regla `compra_por_recibir` en `backend/reglas/inicio.py`).
+- La demostración del sprint 1 no borra un producto de demostración que esté en una compra.
 
 ### Cartera: generación de la deuda (HU10)
 
@@ -242,6 +274,18 @@ HU10 y HU11 dependen de estados que llegan después: *Cuota Inicial Abonada* (HU
 `pedidos.estado_pago` (solo pedidos de contado): `pendiente_de_pago` → `pagado` (HU09). En pedidos a crédito es `null`.
 
 En la interfaz se muestran con su nombre legible: "Registrado", "Esperando cuota inicial", "Cuota Inicial Abonada", "Autorizado", "Listo para recoger", "Despachado", "Entregado", "Cerrado", "Pendiente de pago", "Pagado".
+
+### Estados de la compra
+
+`compras.estado` (HU07):
+
+| Valor | Significado | Se llega cuando |
+| --- | --- | --- |
+| `por_recibir` | Compra registrada, aún no llega a la bodega | La Dueña registra la compra (HU07; HU05 las creará al autorizar) |
+| `recibida` | Llegó completa y todo pasó la revisión de calidad | Se registra la llegada sin faltantes ni rechazadas |
+| `recibida_con_novedades` | Llegó con faltantes o con unidades rechazadas | Se registra la llegada y faltó o se rechazó algo. La compra queda cerrada |
+
+En la interfaz: "Por recibir", "Recibida completa" y "Recibida con novedades" (`BadgeCompra` de `src/components/estado-pedido.tsx`).
 
 ## Autenticación y permisos
 
