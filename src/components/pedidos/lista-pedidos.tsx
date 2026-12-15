@@ -12,8 +12,29 @@ import { claseBoton, Toast } from "../formulario";
 import { avisoPedidoRegistrado } from "./aviso-pedido";
 import { NuevoPedido } from "./nuevo-pedido";
 
-/** Un estado del pedido, los pedidos con faltantes (HU02) o los de contado sin pagar (HU09). */
-type Filtro = Estado | "requiere_compra" | "pendiente_de_pago";
+/**
+ * Un estado del pedido, los pedidos con faltantes (HU02), los de contado sin pagar (HU09) o,
+ * desde el Inicio, los que aún esperan autorizar su compra y los autorizados sin proveedor (HU05).
+ */
+type Filtro =
+  | Estado
+  | "requiere_compra"
+  | "pendiente_de_pago"
+  | "compra_por_autorizar"
+  | "sin_proveedor";
+
+/** HU05: estados en los que la compra al proveedor aún no se ha autorizado. */
+const ESTADOS_ANTES_DE_AUTORIZAR: readonly Estado[] = [
+  "registrado",
+  "cuota_inicial_por_fijar",
+  "esperando_cuota_inicial",
+  "cuota_inicial_abonada",
+];
+
+const NOMBRE_FILTRO_DEL_INICIO: Partial<Record<Filtro, string>> = {
+  compra_por_autorizar: "Compra por autorizar",
+  sin_proveedor: "Autorizados sin proveedor",
+};
 
 /** Filtros que el Inicio puede abrir con `/pedidos?filtro=...`. */
 const FILTROS_DESDE_URL: readonly Filtro[] = [
@@ -21,6 +42,8 @@ const FILTROS_DESDE_URL: readonly Filtro[] = [
   "esperando_cuota_inicial",
   "requiere_compra",
   "pendiente_de_pago",
+  "compra_por_autorizar",
+  "sin_proveedor",
 ];
 
 function filtroDeLaUrl(): Filtro | null {
@@ -32,6 +55,9 @@ function cumpleFiltro(pedido: PedidoEnLista, filtro: Filtro | null): boolean {
   if (!filtro) return true;
   if (filtro === "requiere_compra") return pedido.requiere_compra;
   if (filtro === "pendiente_de_pago") return pedido.estado_pago === "pendiente_de_pago";
+  if (filtro === "compra_por_autorizar")
+    return pedido.requiere_compra && ESTADOS_ANTES_DE_AUTORIZAR.includes(pedido.estado);
+  if (filtro === "sin_proveedor") return pedido.compra_sin_proveedor === true;
   return pedido.estado === filtro;
 }
 
@@ -127,6 +153,12 @@ export function ListaPedidos() {
                 Requiere compra <span className="tabular-nums">{conFaltantes}</span>
               </Chip>
             )}
+            {filtro && NOMBRE_FILTRO_DEL_INICIO[filtro] && (
+              <Chip activo onClick={() => setFiltro(filtro)}>
+                {NOMBRE_FILTRO_DEL_INICIO[filtro]}{" "}
+                <span className="tabular-nums">{visibles.length}</span>
+              </Chip>
+            )}
             {sinPagar > 0 && (
               <Chip
                 activo={filtro === "pendiente_de_pago"}
@@ -191,6 +223,7 @@ export function ListaPedidos() {
                     {pedido.requiere_compra && <BadgeInventario valor="requiere_compra" />}
                   </div>
                 </div>
+                {pedido.aviso_compra && <AvisoCompra texto={pedido.aviso_compra} />}
                 <div className="flex items-end justify-between gap-3">
                   <div className="min-w-0">
                     <p className="break-words font-medium">{pedido.cliente.nombre}</p>
@@ -253,6 +286,7 @@ export function ListaPedidos() {
                         {pedido.estado_pago && <EstadoPedido estado={pedido.estado_pago} />}
                         {pedido.requiere_compra && <BadgeInventario valor="requiere_compra" />}
                       </div>
+                      {pedido.aviso_compra && <AvisoCompra texto={pedido.aviso_compra} />}
                     </td>
                   </tr>
                 ))}
@@ -272,3 +306,13 @@ export function ListaPedidos() {
   );
 }
 
+
+/** HU05: por qué la compra aún no se autoriza (E3) o qué hay que comprar a mano. */
+function AvisoCompra({ texto }: { texto: string }) {
+  return (
+    <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground">
+      <CircleAlert className="mt-px size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+      <span className="break-words">{texto}</span>
+    </p>
+  );
+}

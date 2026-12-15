@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.modelos import Cliente, DetallePedido, Pedido, Producto, User
+from backend.reglas.autorizacion import aviso_autorizacion
 from backend.reglas.inventario import ItemInventario, verificar_inventario
 from backend.reglas.pedido import (
     LineaPedido,
@@ -30,6 +31,7 @@ from backend.schemas.pedidos import (
     PedidoParaCalcular,
     PedidoSalida,
 )
+from backend.servicios.autorizacion import autorizar_si_corresponde
 from backend.servicios.errores import ErrorCampo
 
 LIMITE_LISTA = 200
@@ -144,6 +146,9 @@ def crear_pedido(session: Session, datos: PedidoNuevo, documento_usuario: str) -
         ],
     )
     session.add(pedido)
+    session.flush()  # la base de datos le da su número (id) a las compras de HU05
+    # HU05 E1: si no pide cuota inicial y requiere compra, se autoriza y se crean las compras.
+    autorizar_si_corresponde(session, pedido, pedido.creado_por)
     session.commit()
     session.refresh(pedido)  # Trae el número (id) que puso la base de datos.
     return pedido
@@ -171,7 +176,12 @@ def _cliente(pedido: Pedido) -> ClienteResumen:
     )
 
 
-def a_salida(pedido: Pedido) -> PedidoSalida:
+def _aviso_compra(pedido: Pedido, sin_proveedor: str | None) -> str | None:
+    return aviso_autorizacion(pedido.estado, pedido.requiere_compra) or sin_proveedor
+
+
+def a_salida(pedido: Pedido, sin_proveedor: str | None = None) -> PedidoSalida:
+    """`sin_proveedor`: el aviso de `servicios.autorizacion.avisos_sin_proveedor` (HU05)."""
     return PedidoSalida(
         id=pedido.id,
         cliente=_cliente(pedido),
@@ -181,6 +191,7 @@ def a_salida(pedido: Pedido) -> PedidoSalida:
         total=pedido.total,
         requiere_cuota_inicial=requiere_cuota_inicial(pedido.modalidad_pago, pedido.total),
         requiere_compra=pedido.requiere_compra,
+        aviso_compra=_aviso_compra(pedido, sin_proveedor),
         modalidad_entrega=pedido.modalidad_entrega,  # type: ignore[arg-type]
         direccion_entrega=pedido.direccion_entrega,
         fecha_entrega_acordada=pedido.fecha_entrega_acordada,
@@ -204,7 +215,7 @@ def a_salida(pedido: Pedido) -> PedidoSalida:
     )
 
 
-def a_lista(pedido: Pedido) -> PedidoEnLista:
+def a_lista(pedido: Pedido, sin_proveedor: str | None = None) -> PedidoEnLista:
     return PedidoEnLista(
         id=pedido.id,
         cliente=_cliente(pedido),
@@ -213,6 +224,8 @@ def a_lista(pedido: Pedido) -> PedidoEnLista:
         estado_pago=pedido.estado_pago,
         total=pedido.total,
         requiere_compra=pedido.requiere_compra,
+        aviso_compra=_aviso_compra(pedido, sin_proveedor),
+        compra_sin_proveedor=sin_proveedor is not None,
         cantidad_productos=sum(linea.cantidad for linea in pedido.detalle),
         creado_en=pedido.creado_en,
     )

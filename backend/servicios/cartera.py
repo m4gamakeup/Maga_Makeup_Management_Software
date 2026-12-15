@@ -51,9 +51,17 @@ def al_cambiar_estado(session: Session, pedido: Pedido, estado_nuevo: str) -> De
     Cambia el estado y, si corresponde, genera la deuda. Devuelve la deuda creada o None.
     """
     pedido.estado = estado_nuevo
-    if not genera_deuda(pedido.modalidad_pago, pedido.total, estado_nuevo):
-        return None
-    return generar_deuda(session, pedido)
+    deuda = (
+        generar_deuda(session, pedido)
+        if genera_deuda(pedido.modalidad_pago, pedido.total, estado_nuevo)
+        else None
+    )
+    # HU05 E2: un crédito desde $100.000 que requiere compra se autoriza al abonar la cuota
+    # (después de crear su deuda). Si no corresponde, no hace nada.
+    from backend.servicios.autorizacion import autorizar_si_corresponde  # evita ciclo
+
+    autorizar_si_corresponde(session, pedido)
+    return deuda
 
 
 def generar_deuda(session: Session, pedido: Pedido) -> Deuda | None:

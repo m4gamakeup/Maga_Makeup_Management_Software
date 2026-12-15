@@ -16,6 +16,7 @@ from backend.schemas.pedidos import (
     PedidoSalida,
 )
 from backend.servicios import pedidos as servicio
+from backend.servicios.autorizacion import avisos_sin_proveedor
 
 router = APIRouter(prefix="/pedidos", tags=["pedidos"])
 
@@ -41,8 +42,10 @@ def registrar_pedido(
     """Guarda el pedido con su número (HU01 E1) y verifica sus existencias (HU02).
 
     Queda Registrado, o Esperando cuota inicial si es a crédito desde $100.000 (HU03, RN01).
+    Si no pide cuota y requiere compra, queda Autorizado con sus compras Por recibir (HU05 E1).
     """
-    return servicio.a_salida(servicio.crear_pedido(session, datos, usuario.document))
+    pedido = servicio.crear_pedido(session, datos, usuario.document)
+    return servicio.a_salida(pedido, avisos_sin_proveedor(session, [pedido]).get(pedido.id))
 
 
 @router.post("/calculo", response_model=CalculoPedido, dependencies=[Depends(current_user)])
@@ -66,4 +69,5 @@ def listar_pedidos(
     pedidos = servicio.listar_pedidos(
         session, estado=estado, requiere_compra=requiere_compra, cliente_id=cliente_id
     )
-    return [servicio.a_lista(p) for p in pedidos]
+    avisos = avisos_sin_proveedor(session, pedidos)
+    return [servicio.a_lista(p, avisos.get(p.id)) for p in pedidos]

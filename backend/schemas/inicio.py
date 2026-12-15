@@ -41,6 +41,8 @@ class Inicio(BaseModel):
     esperando_cuota_inicial: int
     contado_sin_pagar: int
     requieren_compra: int
+    # HU05: pedidos autorizados con productos que no tienen proveedor (compra a mano en HU07).
+    autorizados_sin_proveedor: int = 0
     # HU07: compras al proveedor que aún no llegan a la bodega.
     compras_por_recibir: int
     agotados: list[ProductoAgotado]

@@ -211,6 +211,11 @@ export type Pedido = {
   requiere_cuota_inicial: boolean;
   /** HU02: algún producto no alcanzaba con la existencia al guardar el pedido. */
   requiere_compra: boolean;
+  /**
+   * HU05: por qué la compra aún no se autoriza (espera la cuota inicial) o qué productos sin
+   * proveedor hay que comprar a mano. `null` si no hay nada que avisar.
+   */
+  aviso_compra?: string | null;
   modalidad_entrega: ModalidadEntrega | null;
   direccion_entrega: string | null;
   fecha_entrega_acordada: string | null;
@@ -262,6 +267,10 @@ export type PedidoEnLista = {
   estado_pago: EstadoPago | null;
   total: number;
   requiere_compra: boolean;
+  /** HU05: igual que en `Pedido`. */
+  aviso_compra?: string | null;
+  /** HU05: autorizado con productos sin proveedor (la compra se registra a mano). */
+  compra_sin_proveedor?: boolean;
   cantidad_productos: number;
   creado_en: string;
 };
@@ -440,7 +449,10 @@ export type Inicio = {
   cuota_inicial_por_fijar: number;
   esperando_cuota_inicial: number;
   contado_sin_pagar: number;
+  /** HU02/HU05: pedidos con faltantes cuya compra aún no se autoriza. */
   requieren_compra: number;
+  /** HU05: pedidos autorizados con productos sin proveedor. */
+  autorizados_sin_proveedor?: number;
   /** HU07: compras al proveedor que aún no llegan a la bodega. */
   compras_por_recibir: number;
   agotados: { id: Id; nombre: string; marca: string }[];

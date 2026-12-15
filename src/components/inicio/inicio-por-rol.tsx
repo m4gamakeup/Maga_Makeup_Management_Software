@@ -9,6 +9,7 @@ import {
   CircleCheck,
   Clock,
   HandCoins,
+  PackageSearch,
   PackageX,
   RotateCw,
   ShoppingCart,
@@ -68,8 +69,17 @@ function pendientesDe(rol: Role, d: Inicio): Pendiente[] {
     clave: "compra",
     cuantos: d.requieren_compra,
     texto: (n) => `${plural(n, "pedido necesita", "pedidos necesitan")} compra al proveedor`,
-    ruta: "/pedidos?filtro=requiere_compra",
+    ruta: "/pedidos?filtro=compra_por_autorizar",
     Icono: ShoppingCart,
+  };
+  // HU05: autorizados con productos sin proveedor; esa compra se registra a mano en Compras.
+  const sinProveedor: Pendiente = {
+    clave: "sin-proveedor",
+    cuantos: d.autorizados_sin_proveedor ?? 0,
+    texto: (n) =>
+      `${plural(n, "pedido autorizado tiene", "pedidos autorizados tienen")} productos sin proveedor`,
+    ruta: "/pedidos?filtro=sin_proveedor",
+    Icono: PackageSearch,
   };
   const porRecibir: Pendiente = {
     clave: "compras-por-recibir",
@@ -94,7 +104,7 @@ function pendientesDe(rol: Role, d: Inicio): Pendiente[] {
   };
   const orden =
     rol === "duena"
-      ? [cuotaPorFijar, cuota, contado, compra, porRecibir, agotados]
+      ? [cuotaPorFijar, cuota, contado, compra, sinProveedor, porRecibir, agotados]
       : [antiguas, agotados];
   return orden.filter((p) => p.cuantos > 0);
 }
