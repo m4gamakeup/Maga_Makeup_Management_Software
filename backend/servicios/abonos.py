@@ -6,12 +6,23 @@ tiempo no dejen el saldo negativo ni se pisen.
 """
 
 from collections.abc import Iterable
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.modelos import Abono, Deuda, User
-from backend.reglas.cartera import deuda_saldada, saldo_tras_abono, validar_abono
+from backend.reglas.cartera import (
+    ESTADO_DEUDA_ABIERTA,
+    ESTADO_DEUDA_CERRADA,
+    ESTADO_PEDIDO_CERRADO,
+    cerrar_deuda_ahora,
+    cerrar_pedido_al_saldar,
+    deuda_saldada,
+    saldo_cliente,
+    saldo_tras_abono,
+    validar_abono,
+)
 from backend.schemas.cartera import AbonoNuevo, AbonoRegistrado, AbonoSalida
 from backend.servicios.errores import Conflicto, ErrorCampo, NoEncontrado
 
@@ -56,20 +67,43 @@ def registrar_abono(
     return AbonoRegistrado(
         abono=a_salida(abono),
         deuda_id=deuda.id,
+        pedido_id=deuda.pedido_id,
         saldo_anterior=saldo_anterior,
         saldo=deuda.saldo,
         saldada=saldada,
+        deuda_cerrada=deuda.estado == ESTADO_DEUDA_CERRADA,
+        pedido_cerrado=deuda.pedido.estado == ESTADO_PEDIDO_CERRADO,
+        saldo_cliente=_saldo_del_cliente(session, deuda.cliente_id),
     )
 
 
 def al_saldar_deuda(session: Session, deuda: Deuda) -> None:
-    """Punto de enganche para HU16 (Cerrar deuda, de Alejandro): HU14 lo llama dentro de la
-    transacción del abono cuando el saldo de la deuda llega a $0 (E3).
+    """HU16 (RN08): HU14 lo llama dentro de la transacción del abono cuando el saldo de la deuda
+    llega a $0 (E3). Cierra la deuda y, si el pedido ya se entregó, lo pasa a Cerrado (E1, E2).
+    Si aún no se entrega, el pedido sigue su camino y se cierra al entregarse (E5, ver
+    `al_cambiar_estado`).
 
-    HU16 lo llena con RN08: cerrar la deuda (`estado = 'cerrada'`, `cerrada_en`), marcar su
-    pedido como Cerrado y sacar al cliente de la lista de deudores si ya no debe nada. No hace
-    commit: lo hace `registrar_abono`. Hasta entonces la deuda queda abierta con saldo $0.
+    El cliente sale de la lista de deudores sin hacer nada más: la lista se arma con las deudas
+    abiertas con saldo (HU13), así que sale si ya no debe nada (E1) y sigue con el saldo de las
+    demás si le quedan (E2). No hace commit: lo hace `registrar_abono`.
     """
+    if not cerrar_deuda_ahora(deuda.estado, deuda.saldo):
+        return
+    deuda.estado = ESTADO_DEUDA_CERRADA
+    deuda.cerrada_en = datetime.now(UTC)
+    if cerrar_pedido_al_saldar(deuda.pedido.estado):
+        deuda.pedido.estado = ESTADO_PEDIDO_CERRADO
+    session.flush()
+
+
+def _saldo_del_cliente(session: Session, cliente_id: int) -> int:
+    """Lo que el cliente sigue debiendo en todas sus deudas abiertas (RN07)."""
+    saldos = session.scalars(
+        select(Deuda.saldo).where(
+            Deuda.cliente_id == cliente_id, Deuda.estado == ESTADO_DEUDA_ABIERTA
+        )
+    )
+    return saldo_cliente(saldos)
 
 
 def a_salida(abono: Abono) -> AbonoSalida:

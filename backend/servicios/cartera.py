@@ -14,10 +14,13 @@ from sqlalchemy.orm import Session
 
 from backend.modelos import Cliente, Deuda, Pedido
 from backend.reglas.cartera import (
+    ESTADO_ENTREGADO,
+    ESTADO_PEDIDO_CERRADO,
     MOVIMIENTO_ABONO,
     MOVIMIENTO_COMPRA,
     MOVIMIENTO_CUOTA_INICIAL,
     Movimiento,
+    cerrar_pedido_al_entregar,
     es_cargo,
     es_deudor,
     genera_deuda,
@@ -60,6 +63,9 @@ def al_cambiar_estado(session: Session, pedido: Pedido, estado_nuevo: str) -> De
     inicial completa (`cuota_inicial_abonada`) y HU08 al registrar la entrega (`entregado`).
 
     Cambia el estado y, si corresponde, genera la deuda. Devuelve la deuda creada o None.
+
+    HU16 E5: si el pedido se entrega cuando su deuda ya está cerrada (crédito desde $100.000
+    pagado antes de la entrega), pasa directo a Cerrado (RN08).
     """
     pedido.estado = estado_nuevo
     deuda = (
@@ -67,6 +73,10 @@ def al_cambiar_estado(session: Session, pedido: Pedido, estado_nuevo: str) -> De
         if genera_deuda(pedido.modalidad_pago, pedido.total, estado_nuevo)
         else None
     )
+    if estado_nuevo == ESTADO_ENTREGADO:
+        existente = deuda or _deuda_del_pedido(session, pedido.id)
+        if existente is not None and cerrar_pedido_al_entregar(existente.estado):
+            pedido.estado = ESTADO_PEDIDO_CERRADO
     # HU05 E2: un crédito desde $100.000 que requiere compra se autoriza al abonar la cuota
     # (después de crear su deuda). Si no corresponde, no hace nada.
     from backend.servicios.autorizacion import autorizar_si_corresponde  # evita ciclo
@@ -282,6 +292,7 @@ def _compra(deuda: Deuda, abonos: list[AbonoSalida]) -> CompraEstadoCuenta:
         abonos=abonos,
         saldo=deuda.saldo,
         estado=deuda.estado,  # type: ignore[arg-type]
+        cerrada_en=deuda.cerrada_en,
     )
 
 

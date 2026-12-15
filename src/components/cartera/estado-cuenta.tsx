@@ -166,9 +166,11 @@ function Contenido({
     const pedido = compra ? ` del pedido #${compra.pedido_id}` : "";
     setAbonando(null);
     setAviso(
-      resultado.saldada
-        ? `Abono registrado. La deuda${pedido} quedó saldada.`
-        : `Abono registrado. Nuevo saldo${pedido}: ${formatearPesos(resultado.saldo)}.`,
+      resultado.deuda_cerrada
+        ? avisoDeCierre(resultado)
+        : resultado.saldada
+          ? `Abono registrado. La deuda${pedido} quedó saldada.`
+          : `Abono registrado. Nuevo saldo${pedido}: ${formatearPesos(resultado.saldo)}.`,
     );
     onAbono();
   }
@@ -385,6 +387,18 @@ function Movimientos({ movimientos }: { movimientos: MovimientoEstadoCuenta[] })
   );
 }
 
+/** HU16 (RN08): qué hizo solo el sistema al dejar la deuda en $0. */
+function avisoDeCierre(r: AbonoRegistrado): string {
+  const pedido = r.pedido_cerrado
+    ? `el pedido #${r.pedido_id} pasó a Cerrado`
+    : `el pedido #${r.pedido_id} pasará a Cerrado cuando se entregue`;
+  const lista =
+    r.saldo_cliente > 0
+      ? `El cliente sigue en la lista de deudores con ${formatearPesos(r.saldo_cliente)} de sus otras deudas.`
+      : "El cliente salió de la lista de deudores.";
+  return `Saldo en $0. Se cerró la deuda y ${pedido}. ${lista}`;
+}
+
 function Compra({ compra, onAbonar }: { compra: CompraEstadoCuenta; onAbonar?: () => void }) {
   return (
     <li className="rounded-xl bg-card shadow-card">
@@ -399,7 +413,17 @@ function Compra({ compra, onAbonar }: { compra: CompraEstadoCuenta; onAbonar?: (
             </time>
           </span>
         </h2>
-        <EstadoDeuda estado={compra.estado} />
+        <span className="flex flex-wrap items-center gap-2">
+          {compra.cerrada_en && (
+            <span className="text-xs text-muted-foreground">
+              Cerrada el{" "}
+              <time dateTime={compra.cerrada_en} className="whitespace-nowrap tabular-nums">
+                {formatearFechaConAnio(compra.cerrada_en)}
+              </time>
+            </span>
+          )}
+          <EstadoDeuda estado={compra.estado} />
+        </span>
       </div>
 
       {/* Celular: tarjetas con todos los datos de cada producto. */}

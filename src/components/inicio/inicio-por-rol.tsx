@@ -429,11 +429,18 @@ function SeccionesDuena({ d }: { d: Inicio }) {
 function SeccionesContador({ d }: { d: Inicio }) {
   return (
     <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
-      <div className="lg:col-span-2">
+      <div className="grid grid-cols-2 gap-3 lg:col-span-2">
         <Indicador
+          ancho
           titulo="Abonos de esta quincena"
           valor={formatearPesos(d.abonos_quincena)}
           detalle={`${d.abonos_quincena_cantidad} ${plural(d.abonos_quincena_cantidad, "abono", "abonos")} desde el ${formatearFechaCorta(d.quincena_desde)}`}
+        />
+        <Indicador
+          ancho
+          titulo="Deudas cerradas esta quincena"
+          valor={String(d.deudas_cerradas_quincena)}
+          detalle={`Llegaron a $0 desde el ${formatearFechaCorta(d.quincena_desde)}`}
         />
       </div>
       <Tarjeta titulo="Clientes con más saldo" enlace={{ ruta: "/cartera", texto: "Ver lista de deudores" }}>

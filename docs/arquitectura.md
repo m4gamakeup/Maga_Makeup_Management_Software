@@ -261,13 +261,24 @@ API (sin endpoints nuevos):
 
 - **A qué se abona** (decisión de Magdiel, 14 dic 2026; cierra el tema abierto 3 de CONTEXTO.md): cada abono va contra **una deuda**. La pantalla sugiere la más antigua con saldo, y el abono no puede superar el saldo de esa deuda.
 - **Quién**: Dueña, Contador y Administrador (tema abierto 5).
-- Endpoint: `POST /api/deudas/{id}/abonos` con `{ valor, medio, comprobante }` → `201 { abono, deuda_id, saldo_anterior, saldo, saldada }`.
+- Endpoint: `POST /api/deudas/{id}/abonos` con `{ valor, medio, comprobante }` → `201 { abono, deuda_id, pedido_id, saldo_anterior, saldo, saldada, deuda_cerrada, pedido_cerrado, saldo_cliente }` (los tres últimos los agrega HU16).
   - `422` con campo: `valor` *"El abono debe ser mayor a $0."* o *"El abono no puede ser mayor que el saldo pendiente ($ X)."*; `medio` *"El medio de pago debe ser efectivo o transferencia (Bancolombia o Nequi)."*; `comprobante` *"Escribe el número de comprobante de la transferencia."* En efectivo el comprobante no se guarda.
   - `409` *"La deuda ya está cerrada: no recibe abonos."*; `404` *"La deuda no existe."*.
 - Reglas en `backend/reglas/cartera.py`: `validar_abono` (RN05), `saldo_tras_abono`, `medio_valido` y `requiere_comprobante` (RN04), `deuda_saldada`.
-- Servicio `backend/servicios/abonos.py`, en una transacción con la deuda bloqueada (`FOR UPDATE OF deudas`): guarda el abono y baja `deudas.saldo`. Si el saldo queda en $0 llama a **`al_saldar_deuda(session, deuda)`**, el punto de enganche de **HU16** (Alejandro): hoy está vacío y la deuda queda *abierta* con saldo $0 hasta que HU16 la cierre (RN08). Mientras tanto ya no recibe abonos (cualquier valor supera el saldo $0).
+- Servicio `backend/servicios/abonos.py`, en una transacción con la deuda bloqueada (`FOR UPDATE OF deudas`): guarda el abono y baja `deudas.saldo`. Si el saldo queda en $0 llama a **`al_saldar_deuda(session, deuda)`**, que cierra la deuda (**HU16**, ver abajo).
 - Pantalla: en el estado de cuenta (`/cartera/clientes/[id]`), botón principal *Registrar abono* y uno por cada compra abierta con saldo. Abre un `PanelLateral` con la deuda (la más antigua por defecto), el valor (con *Abonar todo el saldo*), el medio en control segmentado y el comprobante si es transferencia. Desde la tabla de Cartera se llega por el nombre del cliente (no se agregó botón ahí para no chocar con HU13).
 - Inicio del Contador y del Administrador: indicador *Abonos de esta quincena* (suma y cantidad desde el 1 o el 16, hora de Colombia) y la lista *Sin abonar hace más de 30 días*, que cuenta desde el último abono o, sin abonos, desde que nació la deuda.
+
+### Cerrar deuda (HU16)
+
+- **RN08**: cuando un abono deja el saldo de la deuda en $0, `al_saldar_deuda` (`backend/servicios/abonos.py`), en la misma transacción del abono, pone `deudas.estado = 'cerrada'` y `cerrada_en`, y si el pedido ya está *Entregado* lo pasa a *Cerrado*. Reglas puras en `backend/reglas/cartera.py`: `cerrar_deuda_ahora`, `cerrar_pedido_al_saldar` y `cerrar_pedido_al_entregar`.
+- **Pagada antes de la entrega** (decisión de Alejandro, 15 dic 2026): un crédito desde $100.000 tiene deuda desde que paga la cuota inicial, así que puede quedar en $0 antes de despacharse. La deuda se cierra igual, pero el pedido sigue su camino; cuando HU08 registra la entrega, `al_cambiar_estado` ve la deuda cerrada y lo deja en *Cerrado* en vez de *Entregado*.
+- **Lista de deudores**: no se toca. Se arma con las deudas abiertas con saldo (HU13), así que el cliente sale solo si ya no debe nada, sigue con el saldo de las demás si le quedan y vuelve solo si le nace otra deuda.
+- Una deuda cerrada no se reabre ni se borra: sigue en el estado de cuenta con su fecha de cierre (`cerrada_en` en cada compra de `GET /api/clientes/{id}/estado-de-cuenta`) y un abono a ella responde `409` *"La deuda ya está cerrada: no recibe abonos."*.
+- Migración `*_hu16_cerrar_deudas_saldadas.sql`: sin tablas nuevas; cierra las deudas que quedaron abiertas en $0 antes de HU16 (con la fecha de su último abono) y pasa a *Cerrado* sus pedidos entregados.
+- Pantalla: el toast del abono dice qué hizo el sistema (*"Saldo en $0. Se cerró la deuda y el pedido #12 pasó a Cerrado. El cliente salió de la lista de deudores."*, con variantes si le quedan otras deudas o si el pedido aún no se entrega). Cada compra cerrada del estado de cuenta muestra *Cerrada el …*.
+- Inicio del Contador y del Administrador: indicador *Deudas cerradas esta quincena* (`deudas_cerradas_quincena` de `GET /api/inicio`, desde el 1 o el 16).
+- Fuera de HU16: un crédito desde $100.000 cuya cuota inicial es igual al total no genera deuda (HU10), así que su pedido no pasa a *Cerrado* por esta vía.
 
 ### Pago de contado (HU09)
 

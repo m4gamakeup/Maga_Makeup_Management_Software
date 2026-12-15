@@ -120,9 +120,14 @@ class AbonoRegistrado(BaseModel):
 
     abono: AbonoSalida
     deuda_id: int
+    pedido_id: int
     saldo_anterior: int
     saldo: int
     saldada: bool
+    # HU16 (RN08): qué cerró el abono y cuánto sigue debiendo el cliente en sus otras deudas.
+    deuda_cerrada: bool = False
+    pedido_cerrado: bool = False
+    saldo_cliente: int = 0
 
 
 class CompraEstadoCuenta(BaseModel):
@@ -142,6 +147,7 @@ class CompraEstadoCuenta(BaseModel):
     abonos: list[AbonoSalida]
     saldo: int
     estado: EstadoDeuda
+    cerrada_en: datetime | None = None  # HU16 E6: cuándo se cerró la deuda
 
 
 TipoMovimiento = Literal["compra", "cuota_inicial", "abono"]

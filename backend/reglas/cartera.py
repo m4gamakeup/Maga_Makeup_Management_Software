@@ -119,6 +119,36 @@ def deuda_saldada(saldo: int) -> bool:
     return saldo == 0
 
 
+# --- HU16 · Cierre de deuda (RN08) ------------------------------------------------------------
+#
+# Cuando el saldo de una deuda llega a $0 (HU14 E3) la deuda se cierra sola. El pedido pasa a
+# Cerrado solo si ya se entregó: un crédito desde $100.000 tiene deuda desde que paga la cuota
+# inicial, así que puede quedar pagado antes de despacharse (decisión de Alejandro, 15 dic 2026).
+# Ese pedido sigue su camino y se cierra cuando se registra la entrega (HU08).
+#
+# La lista de deudores no se toca: se arma con las deudas abiertas con saldo (HU13), así que el
+# cliente sale solo cuando ya no debe nada y vuelve solo si le nace otra deuda.
+
+ESTADO_DEUDA_ABIERTA = "abierta"
+ESTADO_DEUDA_CERRADA = "cerrada"
+ESTADO_PEDIDO_CERRADO = "cerrado"
+
+
+def cerrar_deuda_ahora(estado_deuda: str, saldo: int) -> bool:
+    """HU16 E1 a E3: una deuda abierta se cierra cuando su saldo llega a $0; si queda saldo, no."""
+    return estado_deuda == ESTADO_DEUDA_ABIERTA and deuda_saldada(saldo)
+
+
+def cerrar_pedido_al_saldar(estado_pedido: str) -> bool:
+    """HU16 E1, E5: al cerrar su deuda, el pedido pasa a Cerrado solo si ya se entregó."""
+    return estado_pedido == ESTADO_ENTREGADO
+
+
+def cerrar_pedido_al_entregar(estado_deuda: str | None) -> bool:
+    """HU16 E5: un pedido cuya deuda ya está cerrada pasa a Cerrado apenas se entrega."""
+    return estado_deuda == ESTADO_DEUDA_CERRADA
+
+
 # --- HU15 · Movimientos del estado de cuenta (RN07) ----------------------------------------
 #
 # El estado de cuenta se arma en cada consulta con todo lo que movió el saldo del cliente:

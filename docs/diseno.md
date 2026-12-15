@@ -178,6 +178,7 @@ Los conteos y saldos los calcula el backend; el frontend solo los ordena según 
 | HU12 | — | Pendiente *clientes esperan el estado de cuenta de la quincena* desde el día de cobro (15 o último del mes) hasta que se haga (abre `/envios`). Administrador: además *envíos de WhatsApp fallidos en 15 días*, primero en su lista |
 | HU14 | — | Abonos de esta quincena (indicador, desde el 1 o el 16); "Sin abonar hace más de 30 días" (cuenta desde el último abono) reemplaza a "Deudas de más de 30 días" |
 | HU15 | — | No agrega un indicador nuevo: el estado de cuenta se arma en cada consulta, así que *cartera por cobrar*, *clientes con saldo* y *clientes con más saldo* ya reflejan cada deuda y abono. Lo nuevo es la lista de **Movimientos** dentro del estado de cuenta de cada cliente |
+| HU16 | — | Indicador *Deudas cerradas esta quincena* (cuántas deudas llegaron a $0 desde el 1 o el 16). Al cerrarse una deuda, el cliente sale solo de *Clientes con más saldo* y de *Cartera por cobrar* si ya no debe nada |
 
 ### Configuración (solo Administrador)
 

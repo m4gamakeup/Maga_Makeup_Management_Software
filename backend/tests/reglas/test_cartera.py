@@ -8,6 +8,9 @@ from backend.reglas.cartera import (
     AL_DIA,
     CON_SALDO,
     SIN_MOVIMIENTOS,
+    cerrar_deuda_ahora,
+    cerrar_pedido_al_entregar,
+    cerrar_pedido_al_saldar,
     deuda_saldada,
     es_deudor,
     genera_deuda,
@@ -164,3 +167,38 @@ def test_hu15_e1_abono_y_cuota_restan_y_la_compra_suma():
 @pytest.mark.parametrize(("saldo_total", "esperado"), [(1, True), (88_000, True), (0, False)])
 def test_hu13_e1_cliente_es_deudor_solo_con_saldo_mayor_a_cero(saldo_total, esperado):
     assert es_deudor(saldo_total) is esperado
+
+
+# --- HU16 · Cierre de deuda (RN08) ------------------------------------------------------------
+
+
+def test_hu16_e1_deuda_abierta_en_cero_se_cierra():
+    assert cerrar_deuda_ahora("abierta", 0)
+
+
+def test_hu16_e3_deuda_con_saldo_no_se_cierra():
+    assert not cerrar_deuda_ahora("abierta", 1)
+
+
+def test_hu16_deuda_ya_cerrada_no_se_vuelve_a_cerrar():
+    assert not cerrar_deuda_ahora("cerrada", 0)
+
+
+def test_hu16_e1_pedido_entregado_se_cierra_al_saldar():
+    assert cerrar_pedido_al_saldar("entregado")
+
+
+@pytest.mark.parametrize(
+    "estado", ["cuota_inicial_abonada", "autorizado", "despachado", "listo_para_recoger"]
+)
+def test_hu16_e5_pedido_sin_entregar_no_se_cierra_al_saldar(estado):
+    assert not cerrar_pedido_al_saldar(estado)
+
+
+def test_hu16_e5_al_entregar_con_deuda_cerrada_el_pedido_se_cierra():
+    assert cerrar_pedido_al_entregar("cerrada")
+
+
+@pytest.mark.parametrize("estado", ["abierta", None])
+def test_hu16_e5_al_entregar_con_deuda_abierta_o_sin_deuda_no_se_cierra(estado):
+    assert not cerrar_pedido_al_entregar(estado)
