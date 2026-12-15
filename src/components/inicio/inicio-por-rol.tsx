@@ -180,20 +180,34 @@ function Indicador({
   valor,
   detalle,
   ancho = false,
+  ruta,
 }: {
   titulo: string;
   valor: string;
   detalle: string;
   ancho?: boolean;
+  /** Si llega, el indicador entero abre esa pantalla (p. ej. la lista de deudores, HU13). */
+  ruta?: string;
 }) {
-  return (
-    <div className={cn("min-w-0 rounded-xl bg-card p-4 shadow-card", ancho && "col-span-2 md:col-span-1")}>
-      <p className="text-xs font-medium text-muted-foreground">{titulo}</p>
+  const clase = cn("min-w-0 rounded-xl bg-card p-4 shadow-card", ancho && "col-span-2 md:col-span-1");
+  const contenido = (
+    <>
+      <p className="flex items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
+        {titulo}
+        {ruta && <ChevronRight className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />}
+      </p>
       <p className="mt-2 whitespace-nowrap font-serif text-[26px] font-semibold leading-none tabular-nums">
         {valor}
       </p>
       <p className="mt-2 text-xs text-muted-foreground">{detalle}</p>
-    </div>
+    </>
+  );
+  return ruta ? (
+    <Link href={ruta} className={cn(clase, "block transition-colors duration-150 hover:bg-fila-hover")}>
+      {contenido}
+    </Link>
+  ) : (
+    <div className={clase}>{contenido}</div>
   );
 }
 
@@ -211,6 +225,7 @@ function Indicadores({ d }: { d: Inicio }) {
         titulo="Clientes con saldo"
         valor={String(d.clientes_con_saldo)}
         detalle={plural(d.clientes_con_saldo, "Debe algo", "Deben algo")}
+        ruta="/cartera"
       />
       <Indicador
         titulo="Pedidos en curso"
@@ -345,7 +360,7 @@ function SeccionesContador({ d }: { d: Inicio }) {
           detalle={`${d.abonos_quincena_cantidad} ${plural(d.abonos_quincena_cantidad, "abono", "abonos")} desde el ${formatearFechaCorta(d.quincena_desde)}`}
         />
       </div>
-      <Tarjeta titulo="Clientes con más saldo" enlace={{ ruta: "/cartera", texto: "Ver cartera" }}>
+      <Tarjeta titulo="Clientes con más saldo" enlace={{ ruta: "/cartera", texto: "Ver lista de deudores" }}>
         {d.mayor_saldo.length === 0 ? (
           <Vacio>Nadie debe nada: todas las deudas están cerradas.</Vacio>
         ) : (
@@ -371,7 +386,7 @@ function SeccionesContador({ d }: { d: Inicio }) {
         )}
       </Tarjeta>
 
-      <Tarjeta titulo="Sin abonar hace más de 30 días" enlace={{ ruta: "/cartera", texto: "Ver cartera" }}>
+      <Tarjeta titulo="Sin abonar hace más de 30 días" enlace={{ ruta: "/cartera?vista=deudas", texto: "Ver deudas abiertas" }}>
         {d.deudas_antiguas_lista.length === 0 ? (
           <Vacio>Todas las deudas abiertas recibieron un abono en los últimos 30 días.</Vacio>
         ) : (

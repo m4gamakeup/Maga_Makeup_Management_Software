@@ -200,7 +200,7 @@ Endpoints (`current_user`; los tres roles pueden usarlos):
 - La deuda **no se crea desde un endpoint**. La genera `al_cambiar_estado(session, pedido, estado_nuevo)` de `backend/servicios/cartera.py`, que cambia el estado del pedido y, si corresponde según `backend/reglas/cartera.py`, crea la deuda. No hace commit: **HU04** (al registrar la cuota completa, `cuota_inicial_abonada`) y **HU08** (al registrar la entrega, `entregado`) deben llamarla dentro de su transacción en vez de asignar `pedido.estado` a mano.
 - **HU08**: cuando fije `pedidos.costo_envio` de un pedido a crédito desde $100.000 (su deuda ya existe), debe llamar a `cargar_envio_a_deuda(session, pedido)` para sumar el envío que le toca al cliente.
 - Endpoints (con `current_user`): `GET /api/deudas?estado=abierta|cerrada` (tabla de Cartera) y `GET /api/clientes/{id}/deudas` (deudas del cliente, la más antigua primero, con productos, saldo de cada una y `saldo_total` de las abiertas; lo usa **HU11**). Cliente inexistente: `404` "El cliente no existe.".
-- Pantalla: `/cartera` con las deudas abiertas.
+- Pantalla: `/cartera`, pestaña *Deudas abiertas* (`/cartera?vista=deudas`).
 
 ### Estado de cuenta (HU11)
 
@@ -215,6 +215,15 @@ Endpoints (`current_user`; los tres roles pueden usarlos):
 - Pantallas: buscador *Estado de cuenta* en `/cartera`, el nombre del cliente en la tabla de deudas abre su estado de cuenta, y la página `/cartera/clientes/[id]` muestra el saldo, cada compra (tabla en escritorio, tarjetas en celular) y el botón *Exportar PDF* (deshabilitado si no hay movimientos).
 - La página exporta `instant = false`: es la primera ruta dinámica del panel y el menú del layout (`MenuPanel`) lee la URL con `usePathname()` fuera de `<Suspense>`. La próxima ruta dinámica (p. ej. un detalle de pedido) tendrá el mismo aviso; la solución de fondo es envolver el menú en `<Suspense>` en el layout.
 - **Movimientos (HU15, RN07):** la respuesta trae además `movimientos`: cada compra (`tipo = compra`, `cargo` = `valor_compra`), su cuota inicial (`cuota_inicial`, en `abono`) y cada abono (`abono`, con `medio`), ordenados por fecha, el más antiguo primero, con el `saldo` del cliente después de cada uno. El último `saldo` es igual a `saldo_total`. Lo calcula `movimientos_con_saldo` (`backend/reglas/cartera.py`); con la misma fecha va primero la compra, luego su cuota y luego los abonos. La cuota se fecha cuando nació la deuda (es cuando se registró su pago, HU04) y nunca antes de la compra. Nada se guarda: una deuda (HU10) o un abono (HU14) nuevos aparecen en la siguiente consulta, en pantalla y en el PDF (tabla *Movimientos* antes del *Detalle de compras*).
+
+### Lista de deudores (HU13)
+
+- **No hay tabla ni migración**: la lista se arma en cada consulta con las deudas abiertas (vista derivada, RN07). Por eso el cliente entra solo cuando nace su deuda (E1, la genere HU04 o HU08), aparece una sola vez aunque tenga varias deudas y su saldo es la suma (E2), y sale solo cuando el saldo llega a $0 (HU16 no tiene que "sacarlo"). Ningún servicio escribe en una lista.
+- Regla: `es_deudor(saldo_total)` en `backend/reglas/cartera.py` (saldo > $0). Servicio: `lista_deudores(session)` en `backend/servicios/cartera.py`; cuenta solo deudas abiertas con saldo > 0.
+- Endpoint (con `current_user`, los tres roles): `GET /api/deudores` → `[{ cliente: {id, nombre, telefono}, direccion_trabajo, numero_local, saldo, deudas }]`, el de mayor saldo primero y, a igual saldo, por nombre. HU12 puede usarlo para saber a quién enviar el estado de cuenta de la quincena (RN06), filtrando por `acepta_whatsapp`.
+- El Inicio usa la misma función: `clientes_con_saldo` y `mayor_saldo` de `GET /api/inicio` salen de `lista_deudores`, así el número del Inicio y el de la lista no se separan.
+- Pantalla: `/cartera` abre en la pestaña *Deudores* (tabla en escritorio, tarjetas en celular): nombre (abre el estado de cuenta), teléfono, local (dirección de trabajo · Local N, o solo la dirección si no tiene número), número de deudas y saldo pendiente. Estados: cargando, vacío ("Nadie debe nada por ahora") y error con *Reintentar*.
+- Pendiente: el contador de deudores al lado de *Cartera* en el menú (`docs/diseno.md`) no entró en HU13 para no chocar con los cambios del menú de HU06 y HU07; puede agregarse después leyendo `clientes_con_saldo`.
 
 ### Registrar abono (HU14)
 

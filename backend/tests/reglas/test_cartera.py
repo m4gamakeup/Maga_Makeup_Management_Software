@@ -1,5 +1,6 @@
 """HU10 · Reglas de cartera y de envío: cuándo nace la deuda y con qué saldo.
-HU11 · Cómo se lee el estado de cuenta del cliente."""
+HU11 · Cómo se lee el estado de cuenta del cliente.
+HU13 · Quién está en la lista de deudores."""
 
 import pytest
 
@@ -8,6 +9,7 @@ from backend.reglas.cartera import (
     CON_SALDO,
     SIN_MOVIMIENTOS,
     deuda_saldada,
+    es_deudor,
     genera_deuda,
     medio_valido,
     momento_de_deuda,
@@ -157,3 +159,8 @@ def test_hu15_e1_abono_y_cuota_restan_y_la_compra_suma():
     assert es_cargo("compra")
     assert not es_cargo("abono")
     assert not es_cargo("cuota_inicial")
+
+
+@pytest.mark.parametrize(("saldo_total", "esperado"), [(1, True), (88_000, True), (0, False)])
+def test_hu13_e1_cliente_es_deudor_solo_con_saldo_mayor_a_cero(saldo_total, esperado):
+    assert es_deudor(saldo_total) is esperado
