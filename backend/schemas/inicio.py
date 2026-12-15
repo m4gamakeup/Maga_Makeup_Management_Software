@@ -72,3 +72,5 @@ class Inicio(BaseModel):
     abonos_quincena: int
     abonos_quincena_cantidad: int
     quincena_desde: datetime
+    # Contador: deudas que llegaron a $0 y se cerraron solas en la quincena en curso (HU16).
+    deudas_cerradas_quincena: int = 0

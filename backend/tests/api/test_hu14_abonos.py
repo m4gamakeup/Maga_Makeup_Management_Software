@@ -174,11 +174,9 @@ def test_hu14_e3_deuda_en_cero_ya_no_recibe_abonos(contador: TestClient, deuda: 
 
     respuesta = _abonar(contador, deuda.id, valor=1)
 
-    assert respuesta.status_code == 422
-    assert _mensaje(respuesta) == (
-        "valor",
-        "El abono no puede ser mayor que el saldo pendiente ($ 0).",
-    )
+    # Con HU16 la deuda en $0 ya quedó cerrada (RN08), así que el abono es un conflicto.
+    assert respuesta.status_code == 409
+    assert respuesta.json()["detail"] == "La deuda ya está cerrada: no recibe abonos."
 
 
 # --- E4 · Abono inválido -------------------------------------------------------------------

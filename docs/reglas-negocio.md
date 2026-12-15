@@ -132,6 +132,8 @@ Cuando el saldo de una deuda llega a $0, el sistema automáticamente:
 
 Si después se le genera una deuda nueva, vuelve a la lista.
 
+Si el pedido aún no se ha entregado cuando su deuda llega a $0 (crédito desde $100.000 pagado antes de despacharse), la deuda se cierra igual y el pedido pasa a **Cerrado** cuando se registre la entrega (decisión de Alejandro, 15 dic 2026).
+
 HU relacionadas: HU13, HU16.
 
 ## Otras reglas de los criterios de aceptación

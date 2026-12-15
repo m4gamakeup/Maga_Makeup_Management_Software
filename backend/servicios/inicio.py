@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.modelos import Abono, Cliente, Compra, Deuda, Pedido, Producto
-from backend.reglas.cartera import saldo_cliente
+from backend.reglas.cartera import ESTADO_DEUDA_CERRADA, saldo_cliente
 from backend.reglas.inicio import (
     ESTADOS_TERMINADOS,
     LIMITE_LISTA_INICIO,
@@ -111,6 +111,12 @@ def resumen(session: Session, ahora: datetime | None = None) -> Inicio:
             Abono.registrado_en >= desde.astimezone(UTC)
         )
     ).one()
+    cerradas_quincena = session.scalar(
+        select(func.count(Deuda.id)).where(
+            Deuda.estado == ESTADO_DEUDA_CERRADA,
+            Deuda.cerrada_en >= desde.astimezone(UTC),
+        )
+    )
 
     return Inicio(
         cartera_por_cobrar=saldo_cliente(d.saldo for d in deudas),
@@ -149,4 +155,5 @@ def resumen(session: Session, ahora: datetime | None = None) -> Inicio:
         abonos_quincena=int(abonado),
         abonos_quincena_cantidad=int(cantidad_abonos),
         quincena_desde=desde,
+        deudas_cerradas_quincena=int(cerradas_quincena or 0),
     )

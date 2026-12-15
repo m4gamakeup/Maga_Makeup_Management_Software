@@ -178,7 +178,7 @@ export function RegistrarAbono({
         {saldoDespues !== null && (
           <span>
             {saldoDespues === 0 ? (
-              "La deuda queda saldada."
+              "La deuda queda saldada y se cierra sola."
             ) : (
               <>
                 Saldo después:{" "}

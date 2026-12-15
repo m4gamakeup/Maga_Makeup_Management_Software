@@ -505,9 +505,15 @@ export type AbonoNuevo = {
 export type AbonoRegistrado = {
   abono: Abono;
   deuda_id: Id;
+  pedido_id: Id;
   saldo_anterior: number;
   saldo: number;
   saldada: boolean;
+  /** HU16 (RN08): el abono cerró la deuda, cerró el pedido (si ya estaba entregado) y lo que el
+   * cliente sigue debiendo en sus otras deudas abiertas. */
+  deuda_cerrada: boolean;
+  pedido_cerrado: boolean;
+  saldo_cliente: number;
 };
 
 /** Una compra a crédito: valor_compra = valor_total + costo_envio;
@@ -524,6 +530,8 @@ export type CompraEstadoCuenta = {
   abonos: Abono[];
   saldo: number;
   estado: EstadoDeuda;
+  /** HU16 E6: cuándo se cerró la deuda (null si sigue abierta). */
+  cerrada_en: string | null;
 };
 
 /** Estado de cuenta de un cliente: compras por fecha (la más antigua primero) y saldo. */
@@ -634,6 +642,8 @@ export type Inicio = {
   abonos_quincena: number;
   abonos_quincena_cantidad: number;
   quincena_desde: string;
+  /** Deudas que llegaron a $0 y se cerraron solas en la quincena en curso (HU16). */
+  deudas_cerradas_quincena: number;
 };
 
 export const api = {
