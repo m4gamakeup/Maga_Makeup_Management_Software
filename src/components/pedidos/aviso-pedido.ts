@@ -6,7 +6,12 @@ import { nombreEstado } from "../estado-pedido";
 /** Aviso al guardar un pedido (HU01, HU03 y el resultado del inventario de HU02, E1 y E2). */
 export function avisoPedidoRegistrado(pedido: Pedido): string {
   const partes = [`Pedido #${pedido.id} registrado por ${formatearPesos(pedido.total)}.`];
-  if (pedido.requiere_cuota_inicial) partes.push(`Queda en «${nombreEstado(pedido.estado)}».`);
+  if (pedido.requiere_cuota_inicial && pedido.cuota_inicial !== null)
+    partes.push(
+      `Cuota inicial de ${formatearPesos(pedido.cuota_inicial)}: queda en «${nombreEstado(pedido.estado)}».`,
+    );
+  else if (pedido.requiere_cuota_inicial)
+    partes.push(`Queda en «${nombreEstado(pedido.estado)}».`);
   partes.push(
     pedido.requiere_compra ? "Requiere compra al proveedor." : "No requiere compra al proveedor.",
   );

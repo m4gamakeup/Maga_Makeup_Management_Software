@@ -169,7 +169,7 @@ Los conteos y saldos los calcula el backend; el frontend solo los ordena según 
 | HU02, inventario | Pedidos que necesitan compra; productos agotados (pendiente y lista) | Productos agotados |
 | HU10, HU11 | Cartera por cobrar; clientes con saldo | Cartera por cobrar; clientes con saldo; clientes con más saldo; deudas de más de 30 días |
 | HU13 | El indicador *Clientes con saldo* abre la lista de deudores | El indicador *Clientes con saldo* abre la lista de deudores; *Clientes con más saldo* sale de la misma lista y su enlace es "Ver lista de deudores" |
-| HU04 (pendiente) | Al fijar la cuota, el pedido sale de *sin cuota inicial fijada*; al registrar su pago, sale de *esperando el pago de la cuota inicial* | — |
+| HU04 | Al fijar la cuota, el pedido sale de *sin cuota inicial fijada*; al registrar su pago, sale de *esperando el pago de la cuota inicial*. Esos pendientes abren `/pedidos` filtrado, donde cada pedido tiene su botón *Fijar cuota* o *Registrar pago* | La deuda que nace al pagar la cuota suma en *cartera por cobrar* y *clientes con saldo* (sin indicador nuevo) |
 | HU06 | Acceso rápido a *Proveedores*. El registro no crea pendientes ni conteos | — (no usan proveedores en su panel) |
 | HU07 | Compras al proveedor por recibir en bodega (pendiente que abre `/compras?filtro=por_recibir`) | — (la llegada la registra la Dueña) |
 | HU08 (pendiente) | Pedidos listos para despachar, en camino o listos para recoger | — |

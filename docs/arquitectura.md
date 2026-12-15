@@ -172,6 +172,17 @@ Pedido de Sergio (2 dic 2026), migración `20261202144427_inventario_editar_prod
 - `ProductoSalida` cambió: `proveedor_id` y `proveedor_nombre` se reemplazaron por `proveedores` (`[{proveedor_id, proveedor_nombre, precio_compra}]`, del más alto al más bajo) y se agregó `activo`. `imagen_url` lleva `?v=` para que el navegador no muestre la imagen anterior desde su caché.
 - **Para HU05 y HU07:** qué proveedor se usa en cada compra lo deciden esas HU, eligiendo entre las filas de `producto_proveedores` del producto. Si una compra llega a otro precio, se actualiza la fila de ese proveedor (y así el precio de referencia).
 
+### Cuota inicial (HU04)
+
+- **Al registrar** (`POST /api/pedidos`): campo opcional `cuota_inicial`. Solo se acepta si el pedido es a crédito desde $100.000 (si no, `422` en `cuota_inicial`: "Este pedido no requiere cuota inicial..."). Con valor, el pedido nace en `esperando_cuota_inicial`; sin valor, en `cuota_inicial_por_fijar`.
+- **Después**: `PUT /api/pedidos/{id}/cuota-inicial` `{ cuota_inicial }` fija o corrige la cuota mientras el pedido esté en `cuota_inicial_por_fijar` o `esperando_cuota_inicial`, y lo deja en `esperando_cuota_inicial`. Ya pagada o en un pedido que no la requiere: `409`.
+- Rango ($10.000–$100.000, RN01): `422` en `cuota_inicial` con *"La cuota inicial debe estar entre $10.000 y $100.000"*. Lo valida `cuota_inicial_valida` (`backend/reglas/pedido.py`).
+- **Pago**: `POST /api/pedidos/{id}/pago-cuota-inicial` `{ valor, fecha (AAAA-MM-DD), medio, comprobante }` responde `201` `{ pedido, pago, saldo_deuda }`. Solo desde `esperando_cuota_inicial` (si no, `409`). En una transacción (`backend/servicios/cuota_inicial.py`): guarda la fila en `pagos` (`tipo = cuota_inicial`), llama a `al_cambiar_estado(..., "cuota_inicial_abonada")` (crea la deuda de HU10 y, con HU05, autoriza la compra) y hace commit.
+- Validaciones del pago (`backend/reglas/pago.py`): el valor debe ser **igual** a la cuota (`422` en `valor`: "La cuota inicial se paga en un solo pago por su valor completo ($X)."); la fecha puede ser de hoy o anterior, nunca futura (`422` en `fecha`); medio `efectivo`, `transferencia_bancolombia` o `transferencia_nequi` (`422` en `medio`); la transferencia exige comprobante (`422` en `comprobante`, RN04). En efectivo el comprobante no se guarda.
+- Fecha guardada: si el pago es de hoy, la hora en que se registra; si es de un día anterior, el mediodía de ese día en hora de Colombia (así el estado de cuenta lo ordena después de la compra).
+- **Tabla `pagos`**: la migración `20261215033000_hu04_pagos.sql` usa `create table if not exists` porque producción ya la tiene (commits revertidos del 1 dic, convertida a ids enteros el 3 dic). Agrega el índice único parcial `pagos_pedido_cuota_inicial_unico` (un pago de cuota por pedido). HU09 usa la misma tabla con `tipo = contado`.
+- Pantalla: en `/pedidos`, los pedidos en *Cuota inicial por fijar* muestran **Fijar cuota** y los de *Esperando cuota inicial* muestran su cuota y **Registrar pago**; ambos abren un `PanelLateral` (`src/components/pedidos/cuota-inicial.tsx`). Desde el pago se puede **Corregir cuota**. *Nuevo pedido* muestra el campo *Cuota inicial* cuando el backend dice que la requiere.
+
 ### Compras y llegada de productos (HU07)
 
 Decisiones del Product Owner (Alejandro, 12 dic 2026), porque HU05 aún no creaba las compras:

@@ -228,6 +228,8 @@ export type PedidoNuevo = {
   modalidad_entrega: ModalidadEntrega | null;
   direccion_entrega: string | null;
   fecha_entrega_acordada: string | null;
+  /** HU04: solo crédito desde $100.000; `null` lo deja en «Cuota inicial por fijar». */
+  cuota_inicial?: number | null;
 };
 
 export type Pedido = {
@@ -245,6 +247,8 @@ export type Pedido = {
   direccion_entrega: string | null;
   fecha_entrega_acordada: string | null;
   creado_en: string;
+  /** HU04: `null` mientras no se fije. */
+  cuota_inicial: number | null;
   lineas: {
     producto_id: Id;
     nombre: string;
@@ -294,6 +298,44 @@ export type PedidoEnLista = {
   requiere_compra: boolean;
   cantidad_productos: number;
   creado_en: string;
+  /** HU04: `null` mientras no se fije. */
+  cuota_inicial: number | null;
+};
+
+// --- HU04 · Cuota inicial ---------------------------------------------------------------
+
+/** RN04: efectivo o transferencia (Bancolombia o Nequi). */
+export type MedioDePago = "efectivo" | "transferencia_bancolombia" | "transferencia_nequi";
+
+export const MEDIO_DE_PAGO_LABEL: Record<MedioDePago, string> = {
+  efectivo: "Efectivo",
+  transferencia_bancolombia: "Bancolombia",
+  transferencia_nequi: "Nequi",
+};
+
+/** Pago de la cuota inicial: único y por su valor completo (HU04 E3 a E5). */
+export type PagoCuotaNuevo = {
+  valor: number | null;
+  /** AAAA-MM-DD, hoy o antes. */
+  fecha: string;
+  medio: MedioDePago | null;
+  /** Obligatorio si el medio es una transferencia (RN04). */
+  comprobante: string | null;
+};
+
+export type PagoCuota = {
+  pedido: Pedido;
+  pago: {
+    id: Id;
+    pedido_id: Id;
+    tipo: string;
+    valor: number;
+    fecha: string;
+    medio: MedioDePago;
+    comprobante: string | null;
+  };
+  /** Saldo con el que nació la deuda (HU10); 0 si la cuota cubrió todo el pedido. */
+  saldo_deuda: number;
 };
 
 // --- HU07 · Compras al proveedor y llegada de productos -------------------------------
@@ -603,6 +645,16 @@ export const api = {
       init,
     ),
   registrarPedido: (datos: PedidoNuevo) => postJson<Pedido>("/pedidos", datos),
+  /** HU04 E1, E2: fija o corrige la cuota inicial antes de pagarla. */
+  fijarCuotaInicial: (pedidoId: Id, cuota: number | null) =>
+    postJson<Pedido>(
+      `/pedidos/${encodeURIComponent(pedidoId)}/cuota-inicial`,
+      { cuota_inicial: cuota },
+      "PUT",
+    ),
+  /** HU04 E3 a E5: pago único de la cuota; el pedido pasa a Cuota Inicial Abonada. */
+  registrarPagoCuota: (pedidoId: Id, datos: PagoCuotaNuevo) =>
+    postJson<PagoCuota>(`/pedidos/${encodeURIComponent(pedidoId)}/pago-cuota-inicial`, datos),
   calcularPedido: (datos: PedidoParaCalcular, init?: RequestInit) =>
     request<CalculoPedido>("/pedidos/calculo", {
       ...init,
