@@ -26,6 +26,7 @@ from backend.reglas.inicio import (
 from backend.reglas.inventario import esta_agotado
 from backend.schemas.inicio import ClienteConSaldo, DeudaAntigua, Inicio, ProductoAgotado
 from backend.schemas.pedidos import ClienteResumen
+from backend.servicios.autorizacion import avisos_sin_proveedor
 from backend.servicios.cartera import lista_deudores
 
 ESTADO_ABIERTA = "abierta"
@@ -92,6 +93,7 @@ def resumen(session: Session, ahora: datetime | None = None) -> Inicio:
             contado_sin_pagar(p.modalidad_pago, p.estado_pago, p.estado) for p in pedidos
         ),
         requieren_compra=sum(necesita_compra(p.requiere_compra, p.estado) for p in pedidos),
+        autorizados_sin_proveedor=len(avisos_sin_proveedor(session, pedidos)),
         compras_por_recibir=sum(compra_por_recibir(estado) for estado in estados_compras),
         agotados=[
             ProductoAgotado(id=p.id, nombre=p.nombre, marca=p.marca)

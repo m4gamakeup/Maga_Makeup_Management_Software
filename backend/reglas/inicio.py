@@ -39,9 +39,16 @@ def contado_sin_pagar(modalidad_pago: str, estado_pago: str | None, estado: str)
     return modalidad_pago == "contado" and estado_pago == PAGO_PENDIENTE and pedido_en_curso(estado)
 
 
+# Estados en los que la compra al proveedor aún no se ha autorizado (HU05).
+ESTADOS_ANTES_DE_AUTORIZAR = frozenset(
+    {"registrado", "cuota_inicial_por_fijar", "esperando_cuota_inicial", "cuota_inicial_abonada"}
+)
+
+
 def necesita_compra(requiere_compra: bool, estado: str) -> bool:
-    """Pedido en curso con faltantes de inventario: hay que comprarle al proveedor (HU02, HU05)."""
-    return requiere_compra and pedido_en_curso(estado)
+    """Pedido con faltantes de inventario cuya compra al proveedor aún no se autoriza (HU02).
+    Al autorizarse (HU05) sus compras pasan a contarse en *Compras por recibir* (HU07)."""
+    return requiere_compra and estado in ESTADOS_ANTES_DE_AUTORIZAR
 
 
 def compra_por_recibir(estado: str) -> bool:

@@ -28,9 +28,18 @@ def _cuantos(db: Session) -> int:
     return db.scalar(select(func.count()).select_from(Pedido))
 
 
+def _con_existencias(db: Session, productos) -> None:
+    """Sin faltantes el pedido no requiere compra y queda Registrado. Con faltantes, HU05 lo
+    autoriza al guardarlo (ver test_hu05_autorizacion.py)."""
+    for producto in productos:
+        producto.existencia = 10
+    db.commit()
+
+
 def test_hu01_e1_pedido_de_contado_queda_registrado_con_consecutivo(
-    duena: TestClient, cliente, productos
+    duena: TestClient, db: Session, cliente, productos
 ):
+    _con_existencias(db, productos)
     respuesta = duena.post("/api/pedidos", json=_pedido(cliente, productos))
 
     assert respuesta.status_code == 201
@@ -46,7 +55,10 @@ def test_hu01_e1_pedido_de_contado_queda_registrado_con_consecutivo(
     ]
 
 
-def test_hu01_e1_credito_menor_a_100000_queda_registrado(duena: TestClient, cliente, productos):
+def test_hu01_e1_credito_menor_a_100000_queda_registrado(
+    duena: TestClient, db: Session, cliente, productos
+):
+    _con_existencias(db, productos)
     respuesta = duena.post(
         "/api/pedidos", json=_pedido(cliente, productos, modalidad_pago="credito")
     )

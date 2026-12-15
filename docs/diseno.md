@@ -132,7 +132,7 @@ Secciones del menú y su ruta (`src/app/(panel)/...`):
 | Clientes | `/clientes` | Sección de apoyo sin HU (pedido de Sergio, 2 dic 2026): lista con saldo, datos editables, pedidos del cliente y *Nuevo pedido* con el cliente elegido |
 | Cartera | `/cartera` | HU10, HU11, HU13, HU14, HU15, HU16 |
 | Inventario | `/inventario` | HU02 (las existencias suben con la llegada de HU07) |
-| Compras | `/compras` | HU07 (y HU05 cuando cree compras) |
+| Compras | `/compras` | HU07 y HU05 (las compras que crea al autorizar) |
 | Proveedores | `/proveedores` | HU06 (en celular va dentro de *Más*) |
 | Envíos WhatsApp | `/envios` | HU12 (y avisos de pedido cuando tengan HU) |
 | Configuración (solo Administrador) | `/configuracion` | Sin HU todavía: Cloud API, plantillas y estado del sistema (ver sección 6) |
@@ -170,6 +170,7 @@ Los conteos y saldos los calcula el backend; el frontend solo los ordena según 
 | HU10, HU11 | Cartera por cobrar; clientes con saldo | Cartera por cobrar; clientes con saldo; clientes con más saldo; deudas de más de 30 días |
 | HU13 | El indicador *Clientes con saldo* abre la lista de deudores | El indicador *Clientes con saldo* abre la lista de deudores; *Clientes con más saldo* sale de la misma lista y su enlace es "Ver lista de deudores" |
 | HU04 | Al fijar la cuota, el pedido sale de *sin cuota inicial fijada*; al registrar su pago, sale de *esperando el pago de la cuota inicial*. Esos pendientes abren `/pedidos` filtrado, donde cada pedido tiene su botón *Fijar cuota* o *Registrar pago* | La deuda que nace al pagar la cuota suma en *cartera por cobrar* y *clientes con saldo* (sin indicador nuevo) |
+| HU05 | "Necesitan compra" cuenta solo los pedidos aún sin autorizar y abre `/pedidos?filtro=compra_por_autorizar`; pendiente nuevo de pedidos autorizados con productos sin proveedor (`/pedidos?filtro=sin_proveedor`). Las compras que crea suman en *Compras por recibir* | — |
 | HU06 | Acceso rápido a *Proveedores*. El registro no crea pendientes ni conteos | — (no usan proveedores en su panel) |
 | HU07 | Compras al proveedor por recibir en bodega (pendiente que abre `/compras?filtro=por_recibir`) | — (la llegada la registra la Dueña) |
 | HU08 (pendiente) | Pedidos listos para despachar, en camino o listos para recoger | — |

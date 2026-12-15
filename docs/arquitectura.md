@@ -185,7 +185,7 @@ Pedido de Sergio (2 dic 2026), migración `20261202144427_inventario_editar_prod
 
 ### Compras y llegada de productos (HU07)
 
-Decisiones del Product Owner (Alejandro, 12 dic 2026), porque HU05 aún no creaba las compras:
+Decisiones del Product Owner (Alejandro, 12 dic 2026), tomadas cuando HU05 aún no creaba las compras (ahora las crea: ver [Autorizar compra (HU05)](#autorizar-compra-hu05)):
 
 - **Primero la compra, después la llegada.** La Dueña registra la compra al proveedor (`por_recibir`) con el proveedor y, por producto, la cantidad y el precio de compra. La existencia no cambia hasta la llegada. **HU05** debe crear sus compras en estas mismas tablas (con `pedido_id`), no en otras.
 - **Revisión de calidad por unidades.** En la llegada se anota, por producto, cuántas unidades llegaron y cuántas pasan la revisión. Solo las aprobadas suben a `productos.existencia`. Si hay rechazadas, las observaciones son obligatorias.
@@ -205,6 +205,27 @@ Endpoints (`current_user`; los tres roles pueden usarlos):
 - `ErrorCampo` (servicios) acepta `ruta` (p. ej. `("lineas", 2)`), para que un `422` que se descubre con la base de datos llegue al campo exacto de la línea, igual que los de Pydantic.
 - Inicio: `GET /api/inicio` trae `compras_por_recibir` (regla `compra_por_recibir` en `backend/reglas/inicio.py`).
 - La demostración del sprint 1 no borra un producto de demostración que esté en una compra.
+
+### Autorizar compra (HU05)
+
+Decisiones de Magdiel (14 dic 2026):
+
+- **Cuándo** (RN01): un pedido que requiere compra (HU02) y **no** pide cuota inicial (contado, o crédito menor a $100.000) pasa a `autorizado` en la misma transacción en que se guarda (E1). Un crédito desde $100.000 que requiere compra pasa a `autorizado` cuando entra a `cuota_inicial_abonada`, después de crear su deuda (E2). Mientras espera la cuota no se autoriza y el pedido lo dice (E3). Un pedido sin faltantes no pasa por `autorizado`.
+- **Qué se compra**: por cada producto, las unidades que faltaban al guardar el pedido (`detalle_pedido.faltantes`), al **proveedor más barato** de `producto_proveedores` (empate: el de menor id). Se crea **una compra `por_recibir` por proveedor**, con `pedido_id`, en las tablas de HU07; su llegada se registra igual que cualquier compra.
+- **Producto sin proveedor** (solo tiene el precio "sin proveedor"): el pedido igual queda `autorizado`, pero sin compra para ese producto, y avisa "Compra autorizada, pero X no tiene proveedor: regístrala a mano en Compras.".
+- **Pedidos anteriores a HU05**: los que quedaron en `registrado` con faltantes no se autorizan solos; siguen contando en "necesitan compra" y su compra se registra a mano (HU07).
+
+Reglas en `backend/reglas/autorizacion.py` (pruebas en `backend/tests/reglas/test_autorizacion.py`): `puede_autorizar`, `aviso_autorizacion`, `proveedor_mas_barato`, `agrupar_por_proveedor` y `aviso_sin_proveedor`.
+
+Servicio `backend/servicios/autorizacion.py`:
+
+- `autorizar_si_corresponde(session, pedido, usuario_id)`: no hace commit. La llaman `crear_pedido` (E1) y `al_cambiar_estado` (E2), que ya es el punto único que usará HU04.
+- `avisos_sin_proveedor(session, pedidos)`: en una consulta, el aviso de cada pedido autorizado con productos sin proveedor.
+
+API (sin endpoints nuevos):
+
+- `PedidoSalida` y `PedidoEnLista` traen `aviso_compra`: el aviso de E3 o el de "sin proveedor", o null. `PedidoEnLista.compra_sin_proveedor` sirve para filtrar.
+- Inicio: `requieren_compra` cuenta solo pedidos con faltantes **aún no autorizados** (`ESTADOS_ANTES_DE_AUTORIZAR` en `backend/reglas/inicio.py`). Los autorizados pasan a contarse en `compras_por_recibir`. `autorizados_sin_proveedor` es nuevo.
 
 ### Cartera: generación de la deuda (HU10)
 
@@ -305,7 +326,7 @@ En la interfaz se muestran con su nombre legible: "Registrado", "Esperando cuota
 
 | Valor | Significado | Se llega cuando |
 | --- | --- | --- |
-| `por_recibir` | Compra registrada, aún no llega a la bodega | La Dueña registra la compra (HU07; HU05 las creará al autorizar) |
+| `por_recibir` | Compra registrada, aún no llega a la bodega | La Dueña registra la compra (HU07), o HU05 la crea al autorizar el pedido |
 | `recibida` | Llegó completa y todo pasó la revisión de calidad | Se registra la llegada sin faltantes ni rechazadas |
 | `recibida_con_novedades` | Llegó con faltantes o con unidades rechazadas | Se registra la llegada y faltó o se rechazó algo. La compra queda cerrada |
 

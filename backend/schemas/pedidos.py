@@ -248,6 +248,8 @@ class PedidoSalida(BaseModel):
     total: int
     requiere_cuota_inicial: bool
     requiere_compra: bool
+    # HU05: por qué la compra no se ha autorizado (E3) o qué falta comprar a mano (sin proveedor).
+    aviso_compra: str | None = None
     modalidad_entrega: ModalidadEntrega | None
     direccion_entrega: str | None
     fecha_entrega_acordada: datetime | None
@@ -283,6 +285,9 @@ class PedidoEnLista(BaseModel):
     estado_pago: str | None
     total: int
     requiere_compra: bool
+    aviso_compra: str | None = None  # HU05, igual que en PedidoSalida
+    # HU05: autorizado con productos sin proveedor; la Dueña registra esa compra a mano (HU07).
+    compra_sin_proveedor: bool = False
     cantidad_productos: int
     creado_en: datetime
     cuota_inicial: int | None = None  # HU04: null mientras no se fije
