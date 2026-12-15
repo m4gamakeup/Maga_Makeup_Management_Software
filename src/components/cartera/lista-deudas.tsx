@@ -9,7 +9,6 @@ import { formatearFechaCorta, formatearPesos, formatearTelefono } from "@/lib/fo
 
 import { EstadoPedido } from "../estado-pedido";
 import { claseBoton } from "../formulario";
-import { BuscarCliente } from "./buscar-cliente";
 
 type Carga =
   | { tipo: "cargando" }
@@ -17,9 +16,9 @@ type Carga =
   | { tipo: "error" };
 
 /**
- * Deudas abiertas (HU10). Las genera el sistema al cambiar el estado del pedido: aquí solo se
- * consultan. El saldo lo calcula el backend; esta tabla solo lo muestra. El nombre del cliente
- * abre su estado de cuenta (HU11), y el buscador de arriba llega también a los clientes sin deudas.
+ * Deudas abiertas (HU10), una por pedido. Las genera el sistema al cambiar el estado del pedido:
+ * aquí solo se consultan. El saldo lo calcula el backend; esta tabla solo lo muestra. El nombre del
+ * cliente abre su estado de cuenta (HU11). Va en la pestaña "Deudas abiertas" de Cartera.
  */
 export function ListaDeudas() {
   const [carga, setCarga] = useState<Carga>({ tipo: "cargando" });
@@ -47,29 +46,19 @@ export function ListaDeudas() {
   const porCobrar = deudas.reduce((suma, deuda) => suma + deuda.saldo, 0);
 
   return (
-    <>
-      <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Cartera
+    <div className="mt-6 space-y-3">
+      {carga.tipo === "listo" && deudas.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          <span className="tabular-nums">{deudas.length}</span>{" "}
+          {deudas.length === 1 ? "deuda abierta" : "deudas abiertas"} ·{" "}
+          <span className="font-medium tabular-nums text-foreground">
+            {formatearPesos(porCobrar)}
+          </span>{" "}
+          por cobrar
         </p>
-        <h1 className="mt-2 text-balance font-serif text-[30px] font-semibold leading-tight">
-          Deudas abiertas
-        </h1>
-        {carga.tipo === "listo" && deudas.length > 0 && (
-          <p className="mt-2 text-sm text-muted-foreground">
-            <span className="tabular-nums">{deudas.length}</span>{" "}
-            {deudas.length === 1 ? "deuda" : "deudas"} ·{" "}
-            <span className="font-medium tabular-nums text-foreground">
-              {formatearPesos(porCobrar)}
-            </span>{" "}
-            por cobrar
-          </p>
-        )}
-      </div>
+      )}
 
-      <BuscarCliente />
-
-      <section aria-label="Deudas abiertas" className="mt-6 rounded-xl bg-card shadow-card">
+      <section aria-label="Deudas abiertas" className="rounded-xl bg-card shadow-card">
         {carga.tipo === "cargando" && (
           <div className="space-y-3 p-5" aria-label="Cargando deudas">
             {Array.from({ length: 4 }, (_, i) => (
@@ -195,6 +184,6 @@ export function ListaDeudas() {
           </div>
         )}
       </section>
-    </>
+    </div>
   );
 }
