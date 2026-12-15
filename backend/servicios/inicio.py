@@ -9,11 +9,12 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.modelos import Abono, Cliente, Deuda, Pedido, Producto
+from backend.modelos import Abono, Cliente, Compra, Deuda, Pedido, Producto
 from backend.reglas.cartera import saldo_cliente
 from backend.reglas.inicio import (
     ESTADOS_TERMINADOS,
     LIMITE_LISTA_INICIO,
+    compra_por_recibir,
     contado_sin_pagar,
     cuota_inicial_por_fijar,
     deuda_antigua,
@@ -48,6 +49,8 @@ def resumen(session: Session, ahora: datetime | None = None) -> Inicio:
         )
         if esta_agotado(p.existencia)
     ]
+
+    estados_compras = list(session.scalars(select(Compra.estado)))
 
     deudas = list(
         session.scalars(
@@ -99,6 +102,7 @@ def resumen(session: Session, ahora: datetime | None = None) -> Inicio:
             contado_sin_pagar(p.modalidad_pago, p.estado_pago, p.estado) for p in pedidos
         ),
         requieren_compra=sum(necesita_compra(p.requiere_compra, p.estado) for p in pedidos),
+        compras_por_recibir=sum(compra_por_recibir(estado) for estado in estados_compras),
         agotados=[
             ProductoAgotado(id=p.id, nombre=p.nombre, marca=p.marca)
             for p in agotados[:LIMITE_LISTA_INICIO]

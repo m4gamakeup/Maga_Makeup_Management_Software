@@ -2,12 +2,17 @@
 
 
 class ErrorCampo(Exception):
-    """Dato inválido que solo se descubre con la base de datos (422 con el campo)."""
+    """Dato inválido que solo se descubre con la base de datos (422 con el campo).
 
-    def __init__(self, campo: str, mensaje: str):
+    `ruta`: dónde está el campo dentro del cuerpo, p. ej. `("lineas", 2)` para el tercer producto
+    de una compra (HU07). Sin ruta, el campo está en la raíz.
+    """
+
+    def __init__(self, campo: str, mensaje: str, ruta: tuple[str | int, ...] = ()):
         super().__init__(mensaje)
         self.campo = campo
         self.mensaje = mensaje
+        self.ruta = ruta
 
 
 class Conflicto(Exception):
