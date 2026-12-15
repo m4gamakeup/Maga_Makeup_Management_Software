@@ -185,7 +185,7 @@ def test_hu12_e2_envio_a_un_solo_cliente(
     assert enviado["archivo"].startswith("estado-de-cuenta-3005550112-")
     assert enviado["plantilla"]["name"] == "estado_cuenta_actualizado"
     textos = [p["text"] for p in enviado["plantilla"]["components"][1]["parameters"]]
-    assert textos == ["Laura", "$ 50.000"]
+    assert textos == ["Laura", "$50.000"]
 
 
 def test_hu12_e2_cliente_que_no_acepta_whatsapp_da_conflicto(

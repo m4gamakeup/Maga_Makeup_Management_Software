@@ -37,7 +37,7 @@ class Plantilla:
 PLANTILLAS: tuple[Plantilla, ...] = (
     Plantilla(
         nombre=ESTADO_CUENTA_QUINCENAL,
-        cuando="Envío de la quincena a todos los clientes con saldo (HU12 E1).",
+        cuando="Envío de la quincena a todos los clientes con saldo.",
         cuerpo=(
             "Hola {{1}}, te compartimos tu estado de cuenta de Maga Make Up con corte al {{2}}. "
             "Tu saldo pendiente es de {{3}}. En el documento adjunto ves tus compras y abonos. "
@@ -51,7 +51,7 @@ PLANTILLAS: tuple[Plantilla, ...] = (
     ),
     Plantilla(
         nombre=ESTADO_CUENTA_ACTUALIZADO,
-        cuando="Envío a un solo cliente, cuando el Contador lo elige (HU12 E2).",
+        cuando="Envío a un solo cliente, cuando el Contador lo elige.",
         cuerpo=(
             "Hola {{1}}, te enviamos tu estado de cuenta actualizado de Maga Make Up. "
             "Hoy tu saldo pendiente es de {{2}}. En el documento adjunto ves tus compras y "
@@ -63,6 +63,11 @@ PLANTILLAS: tuple[Plantilla, ...] = (
         ),
     ),
 )
+
+
+def pesos(valor: int) -> str:
+    """$85.000: sin espacio, para que WhatsApp no parta el valor en dos líneas."""
+    return f"${valor:,}".replace(",", ".")
 
 
 def plantilla(nombre: str) -> Plantilla:

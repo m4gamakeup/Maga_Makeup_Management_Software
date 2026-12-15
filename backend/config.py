@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     whatsapp_access_token: str = ""
     whatsapp_phone_number_id: str = ""
     whatsapp_business_account_id: str = ""
+    # Solo para crear las plantillas (backend/scripts/create_whatsapp_templates.py).
+    whatsapp_app_id: str = ""
     whatsapp_app_secret: str = ""
     whatsapp_verify_token: str = ""
     whatsapp_api_version: str = "v26.0"

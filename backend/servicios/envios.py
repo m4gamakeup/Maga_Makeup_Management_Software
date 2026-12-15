@@ -40,7 +40,6 @@ from backend.servicios.errores import Conflicto, NoEncontrado
 from backend.servicios.estado_cuenta_pdf import (
     HORA_COLOMBIA,
     formatear_fecha,
-    formatear_pesos,
     generar_pdf,
     nombre_archivo,
 )
@@ -124,10 +123,10 @@ def _enviar(
     archivo = nombre_archivo(estado)
     nombre = cliente.nombre.split()[0] if cliente.nombre.strip() else cliente.nombre
     if tipo == TIPO_QUINCENAL:
-        valores = [nombre, formatear_fecha(ahora), formatear_pesos(estado.saldo_total)]
+        valores = [nombre, formatear_fecha(ahora), plantillas.pesos(estado.saldo_total)]
         mensaje = plantillas.mensaje(plantillas.ESTADO_CUENTA_QUINCENAL, valores, archivo)
     else:
-        valores = [nombre, formatear_pesos(estado.saldo_total)]
+        valores = [nombre, plantillas.pesos(estado.saldo_total)]
         mensaje = plantillas.mensaje(plantillas.ESTADO_CUENTA_ACTUALIZADO, valores, archivo)
 
     envio = EnvioEstadoCuenta(

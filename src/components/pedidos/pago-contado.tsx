@@ -37,17 +37,23 @@ const MEDIOS = Object.entries(MEDIO_DE_PAGO_LABEL).map(([valor, texto]) => ({
 export function esperaPagoContado(
   pedido: Pick<PedidoEnLista, "modalidad_pago" | "estado_pago">,
 ): boolean {
-  return pedido.modalidad_pago === "contado" && pedido.estado_pago === "pendiente_de_pago";
+  return (
+    pedido.modalidad_pago === "contado" &&
+    pedido.estado_pago === "pendiente_de_pago"
+  );
 }
 
 /** Hoy en Colombia, AAAA-MM-DD, para el campo de fecha. */
 function hoyEnColombia(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+  }).format(new Date());
 }
 
 function mensajeDeError(error: unknown): Errores {
   if (error instanceof ApiError && error.status === 422) return error.fields;
-  if (error instanceof ApiError && error.status === 409) return { form: error.message };
+  if (error instanceof ApiError && error.status === 409)
+    return { form: error.message };
   return { form: RED };
 }
 
@@ -67,21 +73,33 @@ export function PanelPagoContado({
   return (
     <PanelLateral
       abierto={pedido !== null}
-      sobretitulo={pedido ? `Pedido #${pedido.id} · ${pedido.cliente.nombre}` : undefined}
+      sobretitulo={
+        pedido ? `Pedido #${pedido.id} · ${pedido.cliente.nombre}` : undefined
+      }
       titulo="Pago de contado"
       onCerrar={onCerrar}
       pie={
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onCerrar} className={claseBoton.secundario}>
+          <button
+            type="button"
+            onClick={onCerrar}
+            className={claseBoton.secundario}
+          >
             Cancelar
           </button>
-          <button type="submit" form="form-pago-contado" className={claseBoton.principal}>
+          <button
+            type="submit"
+            form="form-pago-contado"
+            className={claseBoton.principal}
+          >
             Registrar pago
           </button>
         </div>
       }
     >
-      {pedido && <FormPago key={pedido.id} pedido={pedido} onGuardado={onGuardado} />}
+      {pedido && (
+        <FormPago key={pedido.id} pedido={pedido} onGuardado={onGuardado} />
+      )}
     </PanelLateral>
   );
 }
@@ -109,12 +127,15 @@ function FormPago({
     setGuardando(true);
     setErrores({});
     try {
-      const { pedido: pagado, pago } = await api.registrarPagoContado(pedido.id, {
-        valor,
-        fecha,
-        medio,
-        comprobante: esTransferencia ? comprobante : null,
-      });
+      const { pedido: pagado, pago } = await api.registrarPagoContado(
+        pedido.id,
+        {
+          valor,
+          fecha,
+          medio,
+          comprobante: esTransferencia ? comprobante : null,
+        },
+      );
       onGuardado(
         `Pago de ${formatearPesos(pago.valor)} registrado. El pedido #${pagado.id} queda «Pagado».`,
       );
@@ -125,11 +146,18 @@ function FormPago({
   }
 
   return (
-    <form id="form-pago-contado" noValidate onSubmit={guardar} className="space-y-5">
+    <form
+      id="form-pago-contado"
+      noValidate
+      onSubmit={guardar}
+      className="space-y-5"
+    >
       {errores.form && <Nota tono="error">{errores.form}</Nota>}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-muted px-4 py-3 text-sm">
         <dt className="text-muted-foreground">Total del pedido</dt>
-        <dd className="text-right font-medium tabular-nums">{formatearPesos(pedido.total)}</dd>
+        <dd className="text-right font-medium tabular-nums">
+          {formatearPesos(pedido.total)}
+        </dd>
         {aPagar !== pedido.total && (
           <>
             <dt className="text-muted-foreground">Envío a cargo del cliente</dt>
@@ -139,7 +167,9 @@ function FormPago({
           </>
         )}
         <dt className="text-muted-foreground">Valor a pagar</dt>
-        <dd className="text-right font-semibold tabular-nums">{formatearPesos(aPagar)}</dd>
+        <dd className="text-right font-semibold tabular-nums">
+          {formatearPesos(aPagar)}
+        </dd>
       </dl>
 
       <Campo
@@ -160,7 +190,12 @@ function FormPago({
         />
       </Campo>
 
-      <Campo id="contado-fecha" etiqueta="Fecha del pago" obligatorio error={errores.fecha}>
+      <Campo
+        id="contado-fecha"
+        etiqueta="Fecha del pago"
+        obligatorio
+        error={errores.fecha}
+      >
         <input
           {...propsError("contado-fecha", errores.fecha)}
           type="date"
@@ -170,7 +205,11 @@ function FormPago({
             setFecha(e.target.value);
             setErrores((x) => ({ ...x, fecha: "" }));
           }}
-          className={cn(claseCampo, "tabular-nums", errores.fecha && claseCampoError)}
+          className={cn(
+            claseCampo,
+            "tabular-nums",
+            errores.fecha && claseCampoError,
+          )}
         />
       </Campo>
 
@@ -208,12 +247,19 @@ function FormPago({
       )}
 
       <Nota>
-        El pedido queda «Pagado» solo cuando registras el pago: el sistema nunca lo da por pagado
-        antes de recibir el dinero.
+        El pedido queda «Pagado» solo cuando registras el pago: el sistema nunca
+        lo da por pagado antes de recibir el dinero.
       </Nota>
       {guardando && (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
-          <LoaderCircle className="size-4 animate-spin" strokeWidth={2} aria-hidden="true" />
+        <p
+          className="flex items-center gap-2 text-sm text-muted-foreground"
+          aria-live="polite"
+        >
+          <LoaderCircle
+            className="size-4 animate-spin"
+            strokeWidth={2}
+            aria-hidden="true"
+          />
           Guardando…
         </p>
       )}

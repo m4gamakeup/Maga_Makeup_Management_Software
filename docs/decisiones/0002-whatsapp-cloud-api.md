@@ -36,6 +36,8 @@ backend/whatsapp/
 
 ## Plantillas propuestas (borrador, a aprobar en Meta)
 
+> **15 dic 2026 (HU12):** las dos de estado de cuenta ya tienen texto final en `backend/whatsapp/plantillas.py` (idioma `es`, PDF en el encabezado, pie "Maga Make Up · Cuidado personal") y se crean en Meta con `backend/scripts/create_whatsapp_templates.py`. Las de notificaciones de pedido siguen sin HU. Sin credenciales, o con `WHATSAPP_TEST_MODE=true`, los envíos quedan en modo de prueba (simulados). Versión de la Graph API por defecto: `v26.0`.
+
 | Nombre | Cuándo | Parámetros |
 | --- | --- | --- |
 | `estado_cuenta_quincenal` | Envío quincenal (HU12) | PDF, nombre, saldo, fecha de corte |
@@ -57,7 +59,9 @@ Reglas de redacción: frases cortas, tuteo cordial, datos concretos (número de 
 | `WHATSAPP_BUSINESS_ACCOUNT_ID` | ID de la cuenta de WhatsApp Business (WABA) |
 | `WHATSAPP_APP_SECRET` | Para validar la firma del webhook |
 | `WHATSAPP_VERIFY_TOKEN` | Texto acordado para verificar el webhook |
-| `WHATSAPP_API_VERSION` | Versión de la Graph API, fijada en un solo lugar |
+| `WHATSAPP_API_VERSION` | Versión de la Graph API, fijada en un solo lugar (por defecto `v26.0`) |
+| `WHATSAPP_TEST_MODE` | `true`: nunca llama a Meta; los envíos se registran como simulados |
+| `WHATSAPP_APP_ID` | Solo para crear las plantillas (sube el PDF de ejemplo) |
 
 ## Consecuencias
 

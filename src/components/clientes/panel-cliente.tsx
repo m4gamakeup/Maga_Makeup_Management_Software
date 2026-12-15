@@ -117,6 +117,16 @@ export function PanelCliente({
                   ? "Acepta recibir su estado de cuenta y avisos"
                   : "No acepta mensajes por WhatsApp"}
               </Dato>
+              {/* HU12 E3: fecha del último estado de cuenta enviado. */}
+              <Dato etiqueta="Último estado de cuenta enviado">
+                {cliente.ultimo_envio_estado_cuenta ? (
+                  <time dateTime={cliente.ultimo_envio_estado_cuenta} className="tabular-nums">
+                    {formatearFechaHora(cliente.ultimo_envio_estado_cuenta)}
+                  </time>
+                ) : (
+                  "Nunca"
+                )}
+              </Dato>
             </dl>
           </section>
 
