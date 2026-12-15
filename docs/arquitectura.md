@@ -57,7 +57,7 @@ Por eso **todas** las rutas de FastAPI empiezan con `/api` y Next.js no define r
 │   │   ├── pedido.py         # total, cuota inicial (RN01)
 │   │   ├── inventario.py     # disponibilidad y faltantes
 │   │   ├── envio.py          # RN02, RN03 (quién paga el envío)
-│   │   └── cartera.py        # generar deuda (HU10); abonos y cierre (RN05, RN07, RN08)
+│   │   └── cartera.py        # generar deuda (HU10), estado de cuenta (HU11); abonos en abonos.py (HU14)
 │   ├── servicios/            # Casos de uso: reglas + base de datos en una transacción
 │   ├── whatsapp/             # Cloud API de Meta: cliente, plantillas, webhook (ADR 0002)
 │   ├── routers/              # Endpoints por módulo
@@ -110,7 +110,7 @@ Cada HU crea las tablas que necesita en su migración. Esta es la forma acordada
 | `detalle_compra` | `compra_id`, `producto_id`, `cantidad_comprada`, `cantidad_recibida`, `calidad` (`aprobada` \| `rechazada`), `observaciones`, `precio_compra` | HU07 |
 | `mensajeros` | `id`, `nombre`, `telefono` | HU08 |
 | `deudas` | `id`, `pedido_id` (único), `cliente_id`, `valor_total` (total del pedido), `cuota_inicial` (0 si no hubo), `costo_envio` (envío cargado al cliente, RN03), `saldo` (nace en `valor_total + costo_envio − cuota_inicial`), `estado` (`abierta` \| `cerrada`), `creada_en`, `cerrada_en` | HU10, HU16 |
-| `abonos` | `id`, `deuda_id`, `valor` (> 0), `fecha`, `medio`, `comprobante`, `registrado_por` | HU14 |
+| `abonos` | `id`, `deuda_id`, `valor` (> 0), `medio` (`efectivo` \| `transferencia_bancolombia` \| `transferencia_nequi`), `comprobante` (obligatorio en transferencia), `registrado_por`, `registrado_en` | HU14 |
 | `envios_estado_cuenta` | `id`, `cliente_id`, `fecha`, `saldo_enviado`, `whatsapp_message_id`, `estado_entrega` (`sent` \| `delivered` \| `read` \| `failed`) | HU12 |
 | `notificaciones` | `id`, `cliente_id`, `pedido_id`, `plantilla`, `whatsapp_message_id`, `estado_entrega`, `creado_en` | ADR 0002 |
 
@@ -178,10 +178,22 @@ Pedido de Sergio (2 dic 2026), migración `20261202144427_inventario_editar_prod
   - `GET /api/clientes/buscar?q=`: hasta 20 clientes (`id`, `nombre`, `telefono`) cuyo nombre contiene `q` o cuyo teléfono empieza por esos dígitos; incluye clientes sin deudas. `422` en `q` si tiene menos de 2 caracteres.
   - Cliente inexistente: `404` "El cliente no existe.".
 - `situacion` la decide `situacion_estado_cuenta` (`backend/reglas/cartera.py`): `sin_movimientos` (nunca tuvo deudas, E4), `al_dia` (tuvo deudas y el saldo total es $0, E3) o `con_saldo` (E1). La interfaz no la recalcula.
-- **Abonos**: la lista `abonos` de cada compra va vacía hasta HU14. Cuando exista la tabla `abonos`, basta con llenarla en `_compra` (`backend/servicios/cartera.py`); la pantalla y el PDF ya muestran cada abono con fecha, medio y valor. HU15 no necesita otro endpoint: el estado de cuenta se arma en cada consulta (RN07).
+- **Abonos**: cada compra trae sus abonos (HU14), del más antiguo al más reciente, con fecha, medio, comprobante y valor; la pantalla y el PDF los muestran. HU15 no necesita otro endpoint: el estado de cuenta se arma en cada consulta (RN07).
 - **PDF**: `backend/servicios/estado_cuenta_pdf.py` con **fpdf2** (Python puro, sin binarios). Fuente base Helvetica: cubre el español; un carácter fuera de ella (un emoji) se cambia por "?" en vez de romper la descarga. HU12 puede reutilizar `generar_pdf(estado)` para el envío por WhatsApp.
 - Pantallas: buscador *Estado de cuenta* en `/cartera`, el nombre del cliente en la tabla de deudas abre su estado de cuenta, y la página `/cartera/clientes/[id]` muestra el saldo, cada compra (tabla en escritorio, tarjetas en celular) y el botón *Exportar PDF* (deshabilitado si no hay movimientos).
 - La página exporta `instant = false`: es la primera ruta dinámica del panel y el menú del layout (`MenuPanel`) lee la URL con `usePathname()` fuera de `<Suspense>`. La próxima ruta dinámica (p. ej. un detalle de pedido) tendrá el mismo aviso; la solución de fondo es envolver el menú en `<Suspense>` en el layout.
+
+### Registrar abono (HU14)
+
+- **A qué se abona** (decisión de Magdiel, 14 dic 2026; cierra el tema abierto 3 de CONTEXTO.md): cada abono va contra **una deuda**. La pantalla sugiere la más antigua con saldo, y el abono no puede superar el saldo de esa deuda.
+- **Quién**: Dueña, Contador y Administrador (tema abierto 5).
+- Endpoint: `POST /api/deudas/{id}/abonos` con `{ valor, medio, comprobante }` → `201 { abono, deuda_id, saldo_anterior, saldo, saldada }`.
+  - `422` con campo: `valor` *"El abono debe ser mayor a $0."* o *"El abono no puede ser mayor que el saldo pendiente ($ X)."*; `medio` *"El medio de pago debe ser efectivo o transferencia (Bancolombia o Nequi)."*; `comprobante` *"Escribe el número de comprobante de la transferencia."* En efectivo el comprobante no se guarda.
+  - `409` *"La deuda ya está cerrada: no recibe abonos."*; `404` *"La deuda no existe."*.
+- Reglas en `backend/reglas/cartera.py`: `validar_abono` (RN05), `saldo_tras_abono`, `medio_valido` y `requiere_comprobante` (RN04), `deuda_saldada`.
+- Servicio `backend/servicios/abonos.py`, en una transacción con la deuda bloqueada (`FOR UPDATE OF deudas`): guarda el abono y baja `deudas.saldo`. Si el saldo queda en $0 llama a **`al_saldar_deuda(session, deuda)`**, el punto de enganche de **HU16** (Alejandro): hoy está vacío y la deuda queda *abierta* con saldo $0 hasta que HU16 la cierre (RN08). Mientras tanto ya no recibe abonos (cualquier valor supera el saldo $0).
+- Pantalla: en el estado de cuenta (`/cartera/clientes/[id]`), botón principal *Registrar abono* y uno por cada compra abierta con saldo. Abre un `PanelLateral` con la deuda (la más antigua por defecto), el valor (con *Abonar todo el saldo*), el medio en control segmentado y el comprobante si es transferencia. Desde la tabla de Cartera se llega por el nombre del cliente (no se agregó botón ahí para no chocar con HU13).
+- Inicio del Contador y del Administrador: indicador *Abonos de esta quincena* (suma y cantidad desde el 1 o el 16, hora de Colombia) y la lista *Sin abonar hace más de 30 días*, que cuenta desde el último abono o, sin abonos, desde que nació la deuda.
 
 ### Sección Clientes (no es una HU)
 

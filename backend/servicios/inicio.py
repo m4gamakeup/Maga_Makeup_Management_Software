@@ -6,10 +6,10 @@ Solo lee. Las reglas de qué cuenta como pendiente viven en `backend.reglas.inic
 from collections import defaultdict
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.modelos import Cliente, Deuda, Pedido, Producto
+from backend.modelos import Abono, Cliente, Deuda, Pedido, Producto
 from backend.reglas.cartera import saldo_cliente
 from backend.reglas.inicio import (
     ESTADOS_TERMINADOS,
@@ -19,7 +19,9 @@ from backend.reglas.inicio import (
     deuda_antigua,
     dias_desde,
     esperando_cuota_inicial,
+    inicio_de_quincena,
     necesita_compra,
+    ultimo_movimiento,
 )
 from backend.reglas.inventario import esta_agotado
 from backend.schemas.inicio import ClienteConSaldo, DeudaAntigua, Inicio, ProductoAgotado
@@ -67,7 +69,24 @@ def resumen(session: Session, ahora: datetime | None = None) -> Inicio:
         ),
         key=lambda c: (-c.saldo, c.cliente.nombre),
     )
-    antiguas = [d for d in deudas if d.saldo > 0 and deuda_antigua(d.creada_en, ahora)]
+    ultimo_abono = dict(
+        session.execute(
+            select(Abono.deuda_id, func.max(Abono.registrado_en))
+            .where(Abono.deuda_id.in_([d.id for d in deudas]))
+            .group_by(Abono.deuda_id)
+        ).all()
+    )
+    antiguas = [
+        d
+        for d in deudas
+        if d.saldo > 0 and deuda_antigua(d.creada_en, ahora, ultimo_abono.get(d.id))
+    ]
+    desde = inicio_de_quincena(ahora)
+    abonado, cantidad_abonos = session.execute(
+        select(func.coalesce(func.sum(Abono.valor), 0), func.count(Abono.id)).where(
+            Abono.registrado_en >= desde.astimezone(UTC)
+        )
+    ).one()
 
     return Inicio(
         cartera_por_cobrar=saldo_cliente(d.saldo for d in deudas),
@@ -93,8 +112,12 @@ def resumen(session: Session, ahora: datetime | None = None) -> Inicio:
                 pedido_id=d.pedido_id,
                 saldo=d.saldo,
                 creada_en=d.creada_en,
-                dias=dias_desde(d.creada_en, ahora),
+                ultimo_abono_en=ultimo_abono.get(d.id),
+                dias=dias_desde(ultimo_movimiento(d.creada_en, ultimo_abono.get(d.id)), ahora),
             )
             for d in antiguas[:LIMITE_LISTA_INICIO]
         ],
+        abonos_quincena=int(abonado),
+        abonos_quincena_cantidad=int(cantidad_abonos),
+        quincena_desde=desde,
     )

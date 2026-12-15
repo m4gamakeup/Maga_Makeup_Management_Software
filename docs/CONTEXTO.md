@@ -169,7 +169,7 @@ Seguimiento del estado de cada HU: tablero **PRODUCT BACKLOG** en Notion (Defini
 
 1. **Envío y deuda**: decidido por Sergio en HU10 (30 nov 2026). Con 2 o más unidades la Dueña asume el envío; con menos, se carga al pedido y, si es a crédito, a la deuda. No cuenta para el umbral de $100.000. Ver RN03.
 2. **Devoluciones (RN02)**: el modelo verbal las incluye, pero **ninguna de las 16 HU** las cubre (entrega fallida, producto rechazado, costo de envío, reingreso a inventario). Hay que decidir si entran como HU nueva o quedan fuera de este semestre.
-3. **Abono con varias deudas abiertas**: ¿el cliente abona a una deuda concreta o a su saldo total? Propuesta: el abono se registra contra una deuda y la interfaz sugiere la más antigua.
+3. **Abono con varias deudas abiertas**: decidido en HU14 (Magdiel, 14 dic 2026). El abono se registra contra **una deuda** y la interfaz sugiere la más antigua; no puede superar el saldo de esa deuda.
 4. **Notificaciones de pedido por WhatsApp**: se decidió usar la Cloud API de Meta para estados de cuenta **y** notificaciones de cambios de pedido ([ADR 0002](decisiones/0002-whatsapp-cloud-api.md)), pero las notificaciones no tienen HU. Falta decidir si entran como HU nueva en el sprint 3.
 5. **Quién registra abonos**: el backlog dice Contador; el modelo verbal dice Dueña. Se decidió que **ambos roles** pueden registrarlos.
 6. **"Local" del cliente (HU13)**: decidido en HU01 (boriss, 29 nov 2026). El cliente tiene dirección de trabajo (obligatoria, con el centro comercial), dirección de residencia (obligatoria) y número de local (opcional).

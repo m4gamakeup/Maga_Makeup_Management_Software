@@ -21,6 +21,7 @@ from backend.reglas.cartera import (
 )
 from backend.reglas.envio import envio_cargado_al_cliente
 from backend.schemas.cartera import (
+    AbonoSalida,
     CompraEstadoCuenta,
     DeudaEnLista,
     DeudaSalida,
@@ -137,11 +138,15 @@ def estado_de_cuenta(
     """Estado de cuenta del cliente (HU11, RN07): cada compra a crédito con su valor, la cuota
     inicial, los abonos y su saldo, ordenadas por fecha de compra, y el saldo total pendiente.
 
-    Los abonos van vacíos hasta que HU14 cree la tabla `abonos`: ese día basta con llenar
-    `abonos` en `_compra` y el resto (pantalla, PDF) ya los muestra.
+    Cada compra trae sus abonos (HU14), del más antiguo al más reciente.
     """
+    from backend.servicios.abonos import abonos_por_deuda  # evita importación circular
+
     cliente, deudas = _cliente_y_deudas(session, cliente_id)
-    compras = sorted((_compra(d) for d in deudas), key=lambda c: _en_utc(c.fecha_compra))
+    abonos = abonos_por_deuda(session, (d.id for d in deudas))
+    compras = sorted(
+        (_compra(d, abonos[d.id]) for d in deudas), key=lambda c: _en_utc(c.fecha_compra)
+    )
     saldo_total = _saldo_total(deudas)
     return EstadoCuenta(
         cliente=_cliente(cliente),
@@ -157,7 +162,7 @@ def _en_utc(fecha: datetime) -> datetime:
     return fecha if fecha.tzinfo else fecha.replace(tzinfo=UTC)
 
 
-def _compra(deuda: Deuda) -> CompraEstadoCuenta:
+def _compra(deuda: Deuda, abonos: list[AbonoSalida]) -> CompraEstadoCuenta:
     pedido = deuda.pedido
     return CompraEstadoCuenta(
         deuda_id=deuda.id,
@@ -168,7 +173,7 @@ def _compra(deuda: Deuda) -> CompraEstadoCuenta:
         costo_envio=deuda.costo_envio,
         valor_compra=valor_compra(deuda.valor_total, deuda.costo_envio),
         cuota_inicial=deuda.cuota_inicial,
-        abonos=[],
+        abonos=abonos,
         saldo=deuda.saldo,
         estado=deuda.estado,  # type: ignore[arg-type]
     )

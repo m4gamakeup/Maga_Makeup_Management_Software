@@ -25,6 +25,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from backend.modelos import (
+    Abono,
     Cliente,
     DetallePedido,
     Deuda,
@@ -349,6 +350,8 @@ def borrar_demo(session: Session, almacen: AlmacenImagenes) -> ResultadoBorrado:
         session.scalars(select(Pedido.id).where(Pedido.cliente_id.in_(ids_clientes)))
     )
 
+    ids_deudas = select(Deuda.id).where(Deuda.pedido_id.in_(ids_pedidos))
+    session.execute(delete(Abono).where(Abono.deuda_id.in_(ids_deudas)))  # HU14
     deudas = session.execute(delete(Deuda).where(Deuda.pedido_id.in_(ids_pedidos))).rowcount
     session.execute(delete(DetallePedido).where(DetallePedido.pedido_id.in_(ids_pedidos)))
     pedidos = session.execute(delete(Pedido).where(Pedido.id.in_(ids_pedidos))).rowcount

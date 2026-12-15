@@ -4,14 +4,16 @@
 No es una HU: cada HU nueva agrega aquí lo que aporta al Inicio (CLAUDE.md, "Panel de cada rol").
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 ESTADOS_TERMINADOS = frozenset({"entregado", "cerrado"})
 ESTADO_CUOTA_POR_FIJAR = "cuota_inicial_por_fijar"
 ESTADO_ESPERANDO_CUOTA = "esperando_cuota_inicial"
 PAGO_PENDIENTE = "pendiente_de_pago"
 
-DIAS_DEUDA_ANTIGUA = 30  # Una deuda abierta con más de estos días aparece al Contador.
+DIAS_DEUDA_ANTIGUA = 30  # Una deuda abierta sin abonar en más de estos días aparece al Contador.
+DIA_SEGUNDA_QUINCENA = 16  # RN06: quincenas del 1 al 15 y del 16 a fin de mes.
+HORA_COLOMBIA = timezone(timedelta(hours=-5), "COT")
 LIMITE_LISTA_INICIO = 5  # Filas de cada lista corta del Inicio.
 
 
@@ -49,6 +51,28 @@ def dias_desde(fecha: datetime, ahora: datetime) -> int:
     return max((ahora - fecha).days, 0)
 
 
-def deuda_antigua(creada_en: datetime, ahora: datetime) -> bool:
-    """Deuda abierta hace más de 30 días. Cuando exista HU14 se medirá desde el último abono."""
-    return dias_desde(creada_en, ahora) > DIAS_DEUDA_ANTIGUA
+def deuda_antigua(
+    creada_en: datetime, ahora: datetime, ultimo_abono_en: datetime | None = None
+) -> bool:
+    """Deuda abierta sin abonar hace más de 30 días (HU14): se mide desde el último abono o,
+    si nunca ha recibido uno, desde que nació."""
+    return dias_desde(ultimo_movimiento(creada_en, ultimo_abono_en), ahora) > DIAS_DEUDA_ANTIGUA
+
+
+def ultimo_movimiento(creada_en: datetime, ultimo_abono_en: datetime | None) -> datetime:
+    """La fecha desde la que se cuentan los días sin abonar: el último abono o la creación."""
+    if ultimo_abono_en is None:
+        return creada_en
+    return max(_utc(creada_en), _utc(ultimo_abono_en))
+
+
+def inicio_de_quincena(ahora: datetime) -> datetime:
+    """Inicio de la quincena en curso en hora de Colombia (RN06): el día 1 o el 16 a las 0:00.
+    Lo usa el indicador "Abonos de la quincena" del Contador (HU14)."""
+    local = _utc(ahora).astimezone(HORA_COLOMBIA)
+    dia = 1 if local.day < DIA_SEGUNDA_QUINCENA else DIA_SEGUNDA_QUINCENA
+    return local.replace(day=dia, hour=0, minute=0, second=0, microsecond=0)
+
+
+def _utc(fecha: datetime) -> datetime:
+    return fecha if fecha.tzinfo else fecha.replace(tzinfo=UTC)

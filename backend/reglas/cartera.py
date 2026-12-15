@@ -1,5 +1,5 @@
-"""Reglas de cartera: cuándo nace una deuda, con qué saldo y cómo se lee el estado de cuenta
-(HU10, HU11, RN01, RN07).
+"""Reglas de cartera: cuándo nace una deuda, con qué saldo, cómo se lee el estado de cuenta y
+cuándo un abono es válido (HU10, HU11, HU14, RN01, RN04, RN05, RN07).
 
 Momentos (docs/CONTEXTO.md, "Cuándo nace la deuda"):
 - Contado, cualquier valor: nunca.
@@ -9,6 +9,7 @@ Momentos (docs/CONTEXTO.md, "Cuándo nace la deuda"):
 
 from collections.abc import Iterable
 
+from backend.reglas.constantes import MEDIOS_PAGO
 from backend.reglas.pedido import requiere_cuota_inicial
 
 ESTADO_ENTREGADO = "entregado"
@@ -58,3 +59,48 @@ def situacion_estado_cuenta(cantidad_deudas: int, saldo_total: int) -> str:
     if saldo_total == 0:
         return AL_DIA
     return CON_SALDO
+
+
+# --- HU14 · Abonos (RN04, RN05) ---------------------------------------------------------------
+
+MEDIO_EFECTIVO = "efectivo"
+ABONO_NO_POSITIVO = "El abono debe ser mayor a $0."
+FALTA_COMPROBANTE = "Escribe el número de comprobante de la transferencia."
+MEDIO_NO_VALIDO = "El medio de pago debe ser efectivo o transferencia (Bancolombia o Nequi)."
+
+
+def _pesos(valor: int) -> str:
+    return f"$ {valor:,}".replace(",", ".")
+
+
+def abono_mayor_que_saldo(saldo: int) -> str:
+    return f"El abono no puede ser mayor que el saldo pendiente ({_pesos(saldo)})."
+
+
+def validar_abono(valor: int, saldo: int) -> str | None:
+    """RN05 (HU14 E4): válido si 0 < abono <= saldo. Devuelve el motivo del rechazo o None."""
+    if valor <= 0:
+        return ABONO_NO_POSITIVO
+    if valor > saldo:
+        return abono_mayor_que_saldo(saldo)
+    return None
+
+
+def saldo_tras_abono(saldo: int, valor: int) -> int:
+    """RN05 (HU14 E1): saldo nuevo = saldo anterior − abono."""
+    return saldo - valor
+
+
+def medio_valido(medio: str) -> bool:
+    """RN04 (HU14 E2): efectivo o transferencia Bancolombia o Nequi."""
+    return medio in MEDIOS_PAGO
+
+
+def requiere_comprobante(medio: str) -> bool:
+    """RN04: toda transferencia exige el número de comprobante."""
+    return medio != MEDIO_EFECTIVO
+
+
+def deuda_saldada(saldo: int) -> bool:
+    """HU14 E3: con saldo $0 se inicia el cierre automático de la deuda (HU16, RN08)."""
+    return saldo == 0

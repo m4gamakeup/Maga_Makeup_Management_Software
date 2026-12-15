@@ -20,11 +20,15 @@ class ClienteConSaldo(BaseModel):
 
 
 class DeudaAntigua(BaseModel):
+    """Deuda abierta sin abonar hace más de 30 días. `dias` cuenta desde el último abono o,
+    sin abonos, desde la creación (HU14)."""
+
     id: int
     cliente: ClienteResumen
     pedido_id: int
     saldo: int
     creada_en: datetime
+    ultimo_abono_en: datetime | None = None
     dias: int
 
 
@@ -46,3 +50,7 @@ class Inicio(BaseModel):
     mayor_saldo: list[ClienteConSaldo]
     deudas_antiguas: int
     deudas_antiguas_lista: list[DeudaAntigua]
+    # Contador: abonos de la quincena en curso (HU14).
+    abonos_quincena: int
+    abonos_quincena_cantidad: int
+    quincena_desde: datetime

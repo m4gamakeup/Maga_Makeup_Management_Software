@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CircleAlert,
   FileDown,
+  HandCoins,
   LoaderCircle,
   ReceiptText,
   RotateCw,
@@ -15,6 +16,7 @@ import {
 import {
   api,
   ApiError,
+  type AbonoRegistrado,
   type CompraEstadoCuenta,
   type EstadoCuenta as Estado,
   type Id,
@@ -28,7 +30,9 @@ import {
 import { cn } from "@/lib/utils";
 
 import { claseBoton, Nota, Toast } from "../formulario";
+import { PanelLateral } from "../panel-lateral";
 import { EstadoDeuda } from "./estado-deuda";
+import { RegistrarAbono, type DeudaAbonable } from "./registrar-abono";
 
 type Carga =
   | { tipo: "cargando" }
@@ -44,7 +48,8 @@ const MEDIOS: Record<string, string> = {
 
 /**
  * Estado de cuenta de un cliente (HU11): compras a crédito con su valor, la cuota inicial, los
- * abonos y el saldo, y exportarlo a PDF. Todo lo calcula el backend; aquí solo se muestra.
+ * abonos y el saldo, y exportarlo a PDF. Desde aquí se registran abonos (HU14). Todo lo calcula
+ * el backend; aquí solo se muestra.
  */
 export function EstadoCuenta({ clienteId }: { clienteId: Id }) {
   const [carga, setCarga] = useState<Carga>({ tipo: "cargando" });
@@ -74,6 +79,16 @@ export function EstadoCuenta({ clienteId }: { clienteId: Id }) {
     void cargar(control.signal);
     return () => control.abort();
   }, [cargar]);
+
+  /** Vuelve a pedir el estado de cuenta sin el esqueleto (después de un abono). */
+  const recargar = useCallback(async () => {
+    try {
+      const estado = await api.estadoDeCuenta(clienteId, { cache: "no-store" });
+      setCarga({ tipo: "listo", estado });
+    } catch {
+      // Si falla, queda lo que se veía; el aviso del abono ya confirmó el saldo nuevo.
+    }
+  }, [clienteId]);
 
   return (
     <>
@@ -119,13 +134,42 @@ export function EstadoCuenta({ clienteId }: { clienteId: Id }) {
         </div>
       )}
 
-      {carga.tipo === "listo" && <Contenido estado={carga.estado} clienteId={clienteId} />}
+      {carga.tipo === "listo" && (
+        <Contenido estado={carga.estado} clienteId={clienteId} onAbono={() => void recargar()} />
+      )}
     </>
   );
 }
 
-function Contenido({ estado, clienteId }: { estado: Estado; clienteId: Id }) {
+function Contenido({
+  estado,
+  clienteId,
+  onAbono,
+}: {
+  estado: Estado;
+  clienteId: Id;
+  onAbono: () => void;
+}) {
   const sinMovimientos = estado.situacion === "sin_movimientos";
+  // Deudas que reciben abonos: abiertas y con saldo, la más antigua primero (HU14).
+  const abonables: DeudaAbonable[] = estado.compras
+    .filter((c) => c.estado === "abierta" && c.saldo > 0)
+    .map((c) => ({ deuda_id: c.deuda_id, pedido_id: c.pedido_id, fecha: c.fecha_compra, saldo: c.saldo }));
+  const [abonando, setAbonando] = useState<{ deuda?: Id } | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const cerrarAviso = useCallback(() => setAviso(null), []);
+
+  function registrado(resultado: AbonoRegistrado) {
+    const compra = estado.compras.find((c) => c.deuda_id === resultado.deuda_id);
+    const pedido = compra ? ` del pedido #${compra.pedido_id}` : "";
+    setAbonando(null);
+    setAviso(
+      resultado.saldada
+        ? `Abono registrado. La deuda${pedido} quedó saldada.`
+        : `Abono registrado. Nuevo saldo${pedido}: ${formatearPesos(resultado.saldo)}.`,
+    );
+    onAbono();
+  }
 
   return (
     <>
@@ -147,7 +191,15 @@ function Contenido({ estado, clienteId }: { estado: Estado; clienteId: Id }) {
             </time>
           </p>
         </div>
-        <ExportarPdf clienteId={clienteId} deshabilitado={sinMovimientos} />
+        <div className="flex flex-wrap items-start gap-2 md:justify-end">
+          {abonables.length > 0 && (
+            <button type="button" onClick={() => setAbonando({})} className={claseBoton.principal}>
+              <HandCoins className="size-[18px]" strokeWidth={1.5} aria-hidden="true" />
+              Registrar abono
+            </button>
+          )}
+          <ExportarPdf clienteId={clienteId} deshabilitado={sinMovimientos} />
+        </div>
       </div>
 
       {estado.situacion === "sin_movimientos" ? (
@@ -179,22 +231,47 @@ function Contenido({ estado, clienteId }: { estado: Estado; clienteId: Id }) {
 
           {estado.situacion === "al_dia" && (
             <div className="mt-4">
-              <Nota>El cliente está al día: todas sus deudas quedaron en $0 y están cerradas.</Nota>
+              <Nota>El cliente está al día: no tiene saldo pendiente.</Nota>
             </div>
           )}
 
           <ol aria-label="Compras" className="mt-6 space-y-4">
             {estado.compras.map((compra) => (
-              <Compra key={compra.deuda_id} compra={compra} />
+              <Compra
+                key={compra.deuda_id}
+                compra={compra}
+                onAbonar={
+                  abonables.some((d) => d.deuda_id === compra.deuda_id)
+                    ? () => setAbonando({ deuda: compra.deuda_id })
+                    : undefined
+                }
+              />
             ))}
           </ol>
         </>
       )}
+
+      <PanelLateral
+        abierto={abonando !== null && abonables.length > 0}
+        onCerrar={() => setAbonando(null)}
+        sobretitulo={estado.cliente.nombre}
+        titulo="Registrar abono"
+      >
+        {abonando && abonables.length > 0 && (
+          <RegistrarAbono
+            deudas={abonables}
+            deudaInicial={abonando.deuda}
+            onRegistrado={registrado}
+            onCancelar={() => setAbonando(null)}
+          />
+        )}
+      </PanelLateral>
+      <Toast mensaje={aviso} onCerrar={cerrarAviso} />
     </>
   );
 }
 
-function Compra({ compra }: { compra: CompraEstadoCuenta }) {
+function Compra({ compra, onAbonar }: { compra: CompraEstadoCuenta; onAbonar?: () => void }) {
   return (
     <li className="rounded-xl bg-card shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 md:px-5">
@@ -285,6 +362,14 @@ function Compra({ compra }: { compra: CompraEstadoCuenta }) {
           <Fila etiqueta="Saldo" valor={formatearPesos(compra.saldo)} fuerte />
         </div>
       </dl>
+      {onAbonar && (
+        <div className="flex justify-end px-4 pb-4 md:px-5">
+          <button type="button" onClick={onAbonar} className={claseBoton.secundario}>
+            <HandCoins className="size-[18px]" strokeWidth={1.5} aria-hidden="true" />
+            Registrar abono
+          </button>
+        </div>
+      )}
     </li>
   );
 }

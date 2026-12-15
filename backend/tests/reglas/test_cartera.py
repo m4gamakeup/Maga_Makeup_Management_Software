@@ -7,11 +7,16 @@ from backend.reglas.cartera import (
     AL_DIA,
     CON_SALDO,
     SIN_MOVIMIENTOS,
+    deuda_saldada,
     genera_deuda,
+    medio_valido,
     momento_de_deuda,
+    requiere_comprobante,
     saldo_cliente,
     saldo_inicial,
+    saldo_tras_abono,
     situacion_estado_cuenta,
+    validar_abono,
     valor_compra,
 )
 from backend.reglas.envio import envio_a_cargo_del_cliente, envio_cargado_al_cliente
@@ -86,3 +91,38 @@ def test_hu11_e3_cliente_al_dia_cuando_todas_sus_deudas_estan_en_cero():
 
 def test_hu11_e4_cliente_sin_movimientos_cuando_nunca_tuvo_deudas():
     assert situacion_estado_cuenta(cantidad_deudas=0, saldo_total=0) == SIN_MOVIMIENTOS
+
+
+# --- HU14 · Abonos (RN04, RN05) ------------------------------------------------------------------
+
+
+def test_hu14_e1_saldo_nuevo_es_saldo_anterior_menos_abono():
+    assert saldo_tras_abono(63_000, 20_000) == 43_000
+
+
+def test_hu14_e1_abono_entre_cero_y_el_saldo_es_valido():
+    assert validar_abono(1, 63_000) is None
+    assert validar_abono(62_999, 63_000) is None
+
+
+def test_hu14_e2_solo_efectivo_o_transferencia_bancolombia_o_nequi():
+    assert all(
+        medio_valido(m) for m in ("efectivo", "transferencia_bancolombia", "transferencia_nequi")
+    )
+    assert not medio_valido("tarjeta")
+    assert requiere_comprobante("transferencia_nequi")
+    assert not requiere_comprobante("efectivo")
+
+
+def test_hu14_e3_abono_igual_al_saldo_salda_la_deuda():
+    assert validar_abono(63_000, 63_000) is None
+    assert deuda_saldada(saldo_tras_abono(63_000, 63_000))
+    assert not deuda_saldada(1)
+
+
+def test_hu14_e4_abono_cero_negativo_o_mayor_al_saldo_se_rechaza():
+    assert validar_abono(0, 63_000) == "El abono debe ser mayor a $0."
+    assert validar_abono(-1, 63_000) == "El abono debe ser mayor a $0."
+    assert validar_abono(63_001, 63_000) == (
+        "El abono no puede ser mayor que el saldo pendiente ($ 63.000)."
+    )

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 import { api, type Inicio, type Role } from "@/lib/api";
-import { formatearPesos, formatearTelefono } from "@/lib/formato";
+import { formatearFechaCorta, formatearPesos, formatearTelefono } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
 import { ApiStatus } from "../api-status";
@@ -80,7 +80,7 @@ function pendientesDe(rol: Role, d: Inicio): Pendiente[] {
   const antiguas: Pendiente = {
     clave: "antiguas",
     cuantos: d.deudas_antiguas,
-    texto: (n) => `${plural(n, "deuda abierta", "deudas abiertas")} hace más de 30 días`,
+    texto: (n) => `${plural(n, "deuda", "deudas")} sin abonar hace más de 30 días`,
     ruta: "/cartera",
     Icono: Clock,
   };
@@ -321,6 +321,13 @@ function SeccionesDuena({ d }: { d: Inicio }) {
 function SeccionesContador({ d }: { d: Inicio }) {
   return (
     <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
+      <div className="lg:col-span-2">
+        <Indicador
+          titulo="Abonos de esta quincena"
+          valor={formatearPesos(d.abonos_quincena)}
+          detalle={`${d.abonos_quincena_cantidad} ${plural(d.abonos_quincena_cantidad, "abono", "abonos")} desde el ${formatearFechaCorta(d.quincena_desde)}`}
+        />
+      </div>
       <Tarjeta titulo="Clientes con más saldo" enlace={{ ruta: "/cartera", texto: "Ver cartera" }}>
         {d.mayor_saldo.length === 0 ? (
           <Vacio>Nadie debe nada: todas las deudas están cerradas.</Vacio>
@@ -347,9 +354,9 @@ function SeccionesContador({ d }: { d: Inicio }) {
         )}
       </Tarjeta>
 
-      <Tarjeta titulo="Deudas de más de 30 días" enlace={{ ruta: "/cartera", texto: "Ver cartera" }}>
+      <Tarjeta titulo="Sin abonar hace más de 30 días" enlace={{ ruta: "/cartera", texto: "Ver cartera" }}>
         {d.deudas_antiguas_lista.length === 0 ? (
-          <Vacio>Ninguna deuda abierta pasa de 30 días.</Vacio>
+          <Vacio>Todas las deudas abiertas recibieron un abono en los últimos 30 días.</Vacio>
         ) : (
           <ul className="mt-3 divide-y divide-border-soft border-t border-border-soft">
             {d.deudas_antiguas_lista.map((deuda) => (
@@ -361,7 +368,8 @@ function SeccionesContador({ d }: { d: Inicio }) {
                   <span className="min-w-0">
                     <span className="block break-words font-medium">{deuda.cliente.nombre}</span>
                     <span className="block text-xs text-muted-foreground">
-                      Pedido <span className="tabular-nums">#{deuda.pedido_id}</span> · hace{" "}
+                      Pedido <span className="tabular-nums">#{deuda.pedido_id}</span> ·{" "}
+                      {deuda.ultimo_abono_en ? "último abono hace " : "sin abonos hace "}
                       <span className="tabular-nums">{deuda.dias}</span> días
                     </span>
                   </span>

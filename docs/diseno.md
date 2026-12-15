@@ -172,7 +172,7 @@ Los conteos y saldos los calcula el backend; el frontend solo los ordena según 
 | HU08 (pendiente) | Pedidos listos para despachar, en camino o listos para recoger | — |
 | HU09 (pendiente) | Al confirmar el pago, el pedido sale de *contado sin pago* | — |
 | HU12 (pendiente) | — | Envío de estados de cuenta de la quincena; envíos fallidos (Administrador) |
-| HU14 (pendiente) | — | Abonos de la quincena (indicador); "sin abonar hace más de 30 días" reemplaza a "deudas de más de 30 días" |
+| HU14 | — | Abonos de esta quincena (indicador, desde el 1 o el 16); "Sin abonar hace más de 30 días" (cuenta desde el último abono) reemplaza a "Deudas de más de 30 días" |
 
 ### Configuración (solo Administrador)
 

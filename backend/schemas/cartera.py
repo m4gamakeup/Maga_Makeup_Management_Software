@@ -1,11 +1,19 @@
 """Salidas de cartera (HU10). Dinero en pesos enteros."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
+from backend.reglas.cartera import (
+    ABONO_NO_POSITIVO,
+    FALTA_COMPROBANTE,
+    MEDIO_NO_VALIDO,
+    medio_valido,
+    requiere_comprobante,
+)
 from backend.schemas.pedidos import ClienteResumen, LineaSalida
+from backend.schemas.validacion import entero_obligatorio, error, texto_opcional
 
 EstadoDeuda = Literal["abierta", "cerrada"]
 SituacionEstadoCuenta = Literal["sin_movimientos", "al_dia", "con_saldo"]
@@ -45,13 +53,65 @@ class DeudaEnLista(BaseModel):
     estado: EstadoDeuda
 
 
+MedioPago = Literal["efectivo", "transferencia_bancolombia", "transferencia_nequi"]
+
+
 class AbonoSalida(BaseModel):
-    """Un abono a una deuda. La tabla llega con HU14; mientras tanto la lista va vacía."""
+    """Un abono a una deuda (HU14)."""
 
     id: int
     valor: int
     fecha: datetime
     medio: str
+    comprobante: str | None = None
+
+
+class AbonoNuevo(BaseModel):
+    """Datos para registrar un abono (HU14). Que no supere el saldo lo valida el servicio, que
+    lee el saldo con la deuda bloqueada (E4)."""
+
+    valor: int = Field(None, validate_default=True)
+    medio: MedioPago = Field(None, validate_default=True)
+    comprobante: str | None = Field(None, validate_default=True)
+
+    @field_validator("valor", mode="before")
+    @classmethod
+    def check_valor(cls, valor: Any) -> int:
+        numero = entero_obligatorio(valor, "valor", ABONO_NO_POSITIVO, ABONO_NO_POSITIVO)
+        if numero <= 0:
+            raise error("valor", ABONO_NO_POSITIVO)
+        return numero
+
+    @field_validator("medio", mode="before")
+    @classmethod
+    def check_medio(cls, valor: Any) -> str:
+        if not isinstance(valor, str) or not medio_valido(valor):
+            raise error("medio", MEDIO_NO_VALIDO)
+        return valor
+
+    @field_validator("comprobante", mode="before")
+    @classmethod
+    def check_comprobante(cls, valor: Any, info: ValidationInfo) -> str | None:
+        """RN04: la transferencia exige comprobante; en efectivo no se guarda."""
+        medio = info.data.get("medio")
+        if medio is None:  # el medio ya falló: su error basta
+            return None
+        if not requiere_comprobante(medio):
+            return None
+        comprobante = texto_opcional(valor)
+        if not comprobante:
+            raise error("comprobante", FALTA_COMPROBANTE)
+        return comprobante
+
+
+class AbonoRegistrado(BaseModel):
+    """Respuesta al registrar un abono: el abono y cómo quedó la deuda (E1, E3)."""
+
+    abono: AbonoSalida
+    deuda_id: int
+    saldo_anterior: int
+    saldo: int
+    saldada: bool
 
 
 class CompraEstadoCuenta(BaseModel):

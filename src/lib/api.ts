@@ -302,11 +302,30 @@ export type DeudasCliente = {
 export type SituacionEstadoCuenta = "sin_movimientos" | "al_dia" | "con_saldo";
 
 /** Un abono a una deuda. Llegan con HU14; mientras tanto la lista viene vacía. */
+export type MedioPago = "efectivo" | "transferencia_bancolombia" | "transferencia_nequi";
+
+/** Un abono a una deuda (HU14). */
 export type Abono = {
   id: Id;
   valor: number;
   fecha: string;
-  medio: string;
+  medio: MedioPago;
+  comprobante: string | null;
+};
+
+export type AbonoNuevo = {
+  valor: number | null;
+  medio: MedioPago | null;
+  comprobante: string | null;
+};
+
+/** Respuesta al registrar un abono: cómo quedó la deuda (HU14 E1, E3). */
+export type AbonoRegistrado = {
+  abono: Abono;
+  deuda_id: Id;
+  saldo_anterior: number;
+  saldo: number;
+  saldada: boolean;
 };
 
 /** Una compra a crédito: valor_compra = valor_total + costo_envio;
@@ -387,6 +406,7 @@ export type Inicio = {
   requieren_compra: number;
   agotados: { id: Id; nombre: string; marca: string }[];
   mayor_saldo: { cliente: ClienteResumen; saldo: number; deudas: number }[];
+  /** Deudas abiertas sin abonar hace más de 30 días (desde el último abono o la creación). */
   deudas_antiguas: number;
   deudas_antiguas_lista: {
     id: Id;
@@ -394,8 +414,13 @@ export type Inicio = {
     pedido_id: Id;
     saldo: number;
     creada_en: string;
+    ultimo_abono_en: string | null;
     dias: number;
   }[];
+  /** Abonos de la quincena en curso (HU14): suma, cantidad y desde cuándo. */
+  abonos_quincena: number;
+  abonos_quincena_cantidad: number;
+  quincena_desde: string;
 };
 
 export const api = {
@@ -478,6 +503,8 @@ export const api = {
   estadoDemo: (init?: RequestInit) => request<EstadoDemo>("/demo/sprint1", init),
   cargarDemo: () => request<DemoCargada>("/demo/sprint1", { method: "POST" }),
   borrarDemo: () => request<DemoBorrada>("/demo/sprint1", { method: "DELETE" }),
+  registrarAbono: (deudaId: Id, datos: AbonoNuevo) =>
+    postJson<AbonoRegistrado>(`/deudas/${encodeURIComponent(String(deudaId))}/abonos`, datos),
   estadoDeCuentaPdf: (clienteId: Id) =>
     requestArchivo(
       `/clientes/${encodeURIComponent(clienteId)}/estado-de-cuenta.pdf`,
