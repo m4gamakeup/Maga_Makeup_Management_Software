@@ -7,6 +7,7 @@ from backend.routers import (
     auth,
     cartera,
     clientes,
+    compras,
     demo,
     health,
     inicio,
@@ -33,6 +34,7 @@ api.include_router(productos.router)
 api.include_router(proveedores.router)
 api.include_router(pedidos.router)
 api.include_router(cartera.router)
+api.include_router(compras.router)
 api.include_router(inicio.router)
 api.include_router(demo.router)
 
