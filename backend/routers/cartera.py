@@ -1,5 +1,5 @@
-"""Cartera (HU10, HU11): deudas y estado de cuenta. Los tres roles tienen acceso
-(docs/arquitectura.md, Permisos).
+"""Cartera (HU10, HU11, HU13): deudas, estado de cuenta y lista de deudores. Los tres roles
+tienen acceso (docs/arquitectura.md, Permisos).
 
 La deuda no se crea desde un endpoint: la genera el servicio al cambiar el estado del pedido
 (`backend.servicios.cartera.al_cambiar_estado`).
@@ -13,7 +13,13 @@ from sqlalchemy.orm import Session
 from backend.auth import current_user
 from backend.db import get_session
 from backend.reglas.cartera import SIN_MOVIMIENTOS
-from backend.schemas.cartera import DeudaEnLista, DeudasCliente, EstadoCuenta, EstadoDeuda
+from backend.schemas.cartera import (
+    DeudaEnLista,
+    DeudasCliente,
+    Deudor,
+    EstadoCuenta,
+    EstadoDeuda,
+)
 from backend.servicios import cartera as servicio
 from backend.servicios.errores import Conflicto
 from backend.servicios.estado_cuenta_pdf import generar_pdf, nombre_archivo
@@ -30,6 +36,13 @@ def listar_deudas(
 ) -> list[DeudaEnLista]:
     """Deudas, las más recientes primero. `estado=abierta` para la tabla de Cartera."""
     return [servicio.a_lista(d) for d in servicio.listar_deudas(session, estado)]
+
+
+@router.get("/deudores", response_model=list[Deudor])
+def lista_deudores(session: Annotated[Session, Depends(get_session)]) -> list[Deudor]:
+    """Lista de deudores (HU13, E3): clientes con saldo pendiente, el de mayor saldo primero.
+    Nadie la edita: se arma con las deudas abiertas en cada consulta."""
+    return servicio.lista_deudores(session)
 
 
 @router.get("/clientes/{cliente_id}/deudas", response_model=DeudasCliente)
