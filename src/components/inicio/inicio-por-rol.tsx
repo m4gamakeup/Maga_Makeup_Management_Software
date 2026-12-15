@@ -17,8 +17,13 @@ import {
   type LucideProps,
 } from "lucide-react";
 
-import { api, type Inicio, type Role } from "@/lib/api";
-import { formatearFechaCorta, formatearPesos, formatearTelefono } from "@/lib/formato";
+import { api, type Inicio, type PedidoPorEntregar, type Role } from "@/lib/api";
+import {
+  formatearFechaCorta,
+  formatearFechaHora,
+  formatearPesos,
+  formatearTelefono,
+} from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
 import { ApiStatus } from "../api-status";
@@ -81,6 +86,13 @@ function pendientesDe(rol: Role, d: Inicio): Pendiente[] {
     ruta: "/pedidos?filtro=sin_proveedor",
     Icono: PackageSearch,
   };
+  const despachar: Pendiente = {
+    clave: "despachar",
+    cuantos: d.listos_para_despachar,
+    texto: (n) => `${plural(n, "pedido listo", "pedidos listos")} para despachar`,
+    ruta: "/pedidos?filtro=listo_para_despachar",
+    Icono: Truck,
+  };
   const porRecibir: Pendiente = {
     clave: "compras-por-recibir",
     cuantos: d.compras_por_recibir,
@@ -104,7 +116,7 @@ function pendientesDe(rol: Role, d: Inicio): Pendiente[] {
   };
   const orden =
     rol === "duena"
-      ? [cuotaPorFijar, cuota, contado, compra, sinProveedor, porRecibir, agotados]
+      ? [despachar, cuotaPorFijar, cuota, contado, compra, sinProveedor, porRecibir, agotados]
       : [antiguas, agotados];
   return orden.filter((p) => p.cuantos > 0);
 }
@@ -313,9 +325,41 @@ function Vacio({ children }: { children: ReactNode }) {
   return <p className="px-5 pb-5 pt-3 text-sm text-muted-foreground">{children}</p>;
 }
 
+/** Lista corta de pedidos por entregar (HU08): cliente, entrega acordada y repartidor. */
+function PorEntregar({ pedidos, vacio }: { pedidos: PedidoPorEntregar[]; vacio: string }) {
+  if (pedidos.length === 0) return <Vacio>{vacio}</Vacio>;
+  return (
+    <ul className="mt-3 divide-y divide-border-soft border-t border-border-soft">
+      {pedidos.map((p) => (
+        <li key={p.id} className="flex items-start justify-between gap-3 px-5 py-3 text-sm">
+          <span className="min-w-0">
+            <span className="block break-words font-medium">{p.cliente.nombre}</span>
+            <span className="block text-xs text-muted-foreground">
+              Pedido <span className="tabular-nums">#{p.id}</span>
+              {p.repartidor_nombre && ` · ${p.repartidor_nombre}`}
+            </span>
+          </span>
+          <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+            {p.fecha_entrega_acordada ? formatearFechaHora(p.fecha_entrega_acordada) : "Sin fecha"}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function SeccionesDuena({ d }: { d: Inicio }) {
   return (
     <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
+      <Tarjeta titulo="En camino" enlace={{ ruta: "/pedidos?filtro=despachado", texto: "Ver pedidos" }}>
+        <PorEntregar pedidos={d.en_camino} vacio="Ningún pedido va en camino." />
+      </Tarjeta>
+      <Tarjeta
+        titulo="Listos para recoger"
+        enlace={{ ruta: "/pedidos?filtro=listo_para_recoger", texto: "Ver pedidos" }}
+      >
+        <PorEntregar pedidos={d.listos_para_recoger} vacio="Ningún pedido espera en la bodega." />
+      </Tarjeta>
       <Tarjeta titulo="Productos agotados" enlace={{ ruta: "/inventario?filtro=agotados", texto: "Ver inventario" }}>
         {d.agotados.length === 0 ? (
           <Vacio>Ningún producto activo está agotado.</Vacio>

@@ -24,16 +24,46 @@ from backend.reglas.inicio import (
     ultimo_movimiento,
 )
 from backend.reglas.inventario import esta_agotado
-from backend.schemas.inicio import ClienteConSaldo, DeudaAntigua, Inicio, ProductoAgotado
+from backend.schemas.inicio import (
+    ClienteConSaldo,
+    DeudaAntigua,
+    Inicio,
+    PedidoPorEntregar,
+    ProductoAgotado,
+)
 from backend.schemas.pedidos import ClienteResumen
 from backend.servicios.autorizacion import avisos_sin_proveedor
 from backend.servicios.cartera import lista_deudores
+from backend.servicios.despacho import pedido_listo_para_despachar
 
 ESTADO_ABIERTA = "abierta"
 
 
 def _cliente(cliente: Cliente) -> ClienteResumen:
     return ClienteResumen(id=cliente.id, nombre=cliente.nombre, telefono=cliente.telefono)
+
+
+def _por_entregar(pedidos: list[Pedido], estado: str) -> list[PedidoPorEntregar]:
+    """Pedidos en ese estado, el de entrega acordada más próxima primero (HU08)."""
+    lejos = datetime.max.replace(tzinfo=UTC)
+    seleccion = sorted(
+        (p for p in pedidos if p.estado == estado),
+        key=lambda p: (_utc(p.fecha_entrega_acordada) if p.fecha_entrega_acordada else lejos, p.id),
+    )
+    return [
+        PedidoPorEntregar(
+            id=p.id,
+            cliente=_cliente(p.cliente),
+            estado=p.estado,
+            fecha_entrega_acordada=p.fecha_entrega_acordada,
+            repartidor_nombre=p.repartidor_nombre,
+        )
+        for p in seleccion[:LIMITE_LISTA_INICIO]
+    ]
+
+
+def _utc(fecha: datetime) -> datetime:
+    return fecha if fecha.tzinfo else fecha.replace(tzinfo=UTC)
 
 
 def resumen(session: Session, ahora: datetime | None = None) -> Inicio:
@@ -94,6 +124,9 @@ def resumen(session: Session, ahora: datetime | None = None) -> Inicio:
         ),
         requieren_compra=sum(necesita_compra(p.requiere_compra, p.estado) for p in pedidos),
         autorizados_sin_proveedor=len(avisos_sin_proveedor(session, pedidos)),
+        listos_para_despachar=sum(pedido_listo_para_despachar(p) for p in pedidos),
+        en_camino=_por_entregar(pedidos, "despachado"),
+        listos_para_recoger=_por_entregar(pedidos, "listo_para_recoger"),
         compras_por_recibir=sum(compra_por_recibir(estado) for estado in estados_compras),
         agotados=[
             ProductoAgotado(id=p.id, nombre=p.nombre, marca=p.marca)

@@ -254,6 +254,12 @@ export type Pedido = {
   creado_en: string;
   /** HU04: `null` mientras no se fije. */
   cuota_inicial: number | null;
+  /** HU08: envío, repartidor, despacho y entrega. */
+  costo_envio?: number | null;
+  repartidor_nombre?: string | null;
+  repartidor_telefono?: string | null;
+  despachado_en?: string | null;
+  entregado_en?: string | null;
   lineas: {
     producto_id: Id;
     nombre: string;
@@ -309,6 +315,8 @@ export type PedidoEnLista = {
   creado_en: string;
   /** HU04: `null` mientras no se fije. */
   cuota_inicial: number | null;
+  /** HU08: cumple pago, existencias de hoy y condiciones de entrega; solo falta despacharlo. */
+  listo_para_despachar: boolean;
 };
 
 // --- HU04 · Cuota inicial ---------------------------------------------------------------
@@ -345,6 +353,34 @@ export type PagoCuota = {
   };
   /** Saldo con el que nació la deuda (HU10); 0 si la cuota cubrió todo el pedido. */
   saldo_deuda: number;
+};
+
+// --- HU08 · Despacho y entrega ---------------------------------------------------------
+
+/** Condiciones de entrega y repartidor que guarda la Dueña antes de despachar. */
+export type EntregaNueva = {
+  modalidad_entrega: ModalidadEntrega | null;
+  fecha_entrega_acordada: string | null;
+  direccion_entrega: string | null;
+  costo_envio: number | null;
+  repartidor_nombre: string | null;
+  repartidor_telefono: string | null;
+};
+
+/** La revisión antes de despachar (HU08 E1–E5). La decide el backend. */
+export type VerificacionDespacho = {
+  pedido_id: Id;
+  estado: EstadoPedido;
+  modalidad_entrega: ModalidadEntrega | null;
+  accion: "despachar" | "listo_para_recoger" | "entregar" | null;
+  puede_despachar: boolean;
+  pago_pendiente: string | null;
+  faltantes: { producto_id: Id; nombre: string; cantidad: number; existencia: number; faltan: number }[];
+  condiciones_faltantes: { campo: string; mensaje: string }[];
+  costo_envio: number | null;
+  /** RN03: lo que se le suma al pedido del cliente por el envío. */
+  envio_cliente: number;
+  unidades: number;
 };
 
 // --- HU07 · Compras al proveedor y llegada de productos -------------------------------
@@ -555,6 +591,14 @@ function postJson<T>(path: string, body: unknown, method: "POST" | "PUT" = "POST
 // --- Inicio por rol (docs/diseno.md, "Paneles por rol") -------------------------------
 
 /** Lo que el Inicio de cada rol necesita. Los conteos y saldos los calcula el backend. */
+export type PedidoPorEntregar = {
+  id: Id;
+  cliente: ClienteResumen;
+  estado: EstadoPedido;
+  fecha_entrega_acordada: string | null;
+  repartidor_nombre: string | null;
+};
+
 export type Inicio = {
   cartera_por_cobrar: number;
   clientes_con_saldo: number;
@@ -570,6 +614,10 @@ export type Inicio = {
   /** HU07: compras al proveedor que aún no llegan a la bodega. */
   compras_por_recibir: number;
   agotados: { id: Id; nombre: string; marca: string }[];
+  /** HU08: pedidos que ya pueden salir, en camino y listos para recoger. */
+  listos_para_despachar: number;
+  en_camino: PedidoPorEntregar[];
+  listos_para_recoger: PedidoPorEntregar[];
   mayor_saldo: { cliente: ClienteResumen; saldo: number; deudas: number }[];
   /** Deudas abiertas sin abonar hace más de 30 días (desde el último abono o la creación). */
   deudas_antiguas: number;
@@ -667,6 +715,13 @@ export const api = {
   /** HU04 E3 a E5: pago único de la cuota; el pedido pasa a Cuota Inicial Abonada. */
   registrarPagoCuota: (pedidoId: Id, datos: PagoCuotaNuevo) =>
     postJson<PagoCuota>(`/pedidos/${encodeURIComponent(pedidoId)}/pago-cuota-inicial`, datos),
+  pedido: (id: Id, init?: RequestInit) => request<Pedido>(`/pedidos/${encodeURIComponent(id)}`, init),
+  verificarDespacho: (id: Id, init?: RequestInit) =>
+    request<VerificacionDespacho>(`/pedidos/${encodeURIComponent(id)}/despacho`, init),
+  guardarEntrega: (id: Id, datos: EntregaNueva) =>
+    postJson<Pedido>(`/pedidos/${encodeURIComponent(id)}/entrega`, datos, "PUT"),
+  despachar: (id: Id) => postJson<Pedido>(`/pedidos/${encodeURIComponent(id)}/despachar`, {}),
+  entregar: (id: Id) => postJson<Pedido>(`/pedidos/${encodeURIComponent(id)}/entregar`, {}),
   calcularPedido: (datos: PedidoParaCalcular, init?: RequestInit) =>
     request<CalculoPedido>("/pedidos/calculo", {
       ...init,

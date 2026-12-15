@@ -173,7 +173,7 @@ Los conteos y saldos los calcula el backend; el frontend solo los ordena según 
 | HU05 | "Necesitan compra" cuenta solo los pedidos aún sin autorizar y abre `/pedidos?filtro=compra_por_autorizar`; pendiente nuevo de pedidos autorizados con productos sin proveedor (`/pedidos?filtro=sin_proveedor`). Las compras que crea suman en *Compras por recibir* | — |
 | HU06 | Acceso rápido a *Proveedores*. El registro no crea pendientes ni conteos | — (no usan proveedores en su panel) |
 | HU07 | Compras al proveedor por recibir en bodega (pendiente que abre `/compras?filtro=por_recibir`) | — (la llegada la registra la Dueña) |
-| HU08 (pendiente) | Pedidos listos para despachar, en camino o listos para recoger | — |
+| HU08 | Pendiente *Pedidos listos para despachar* (abre `/pedidos?filtro=listo_para_despachar`); listas cortas *En camino* y *Listos para recoger*, con cliente, repartidor y fecha acordada | — (el Contador no despacha) |
 | HU09 (pendiente) | Al confirmar el pago, el pedido sale de *contado sin pago* | — |
 | HU12 (pendiente) | — | Envío de estados de cuenta de la quincena; envíos fallidos (Administrador) |
 | HU14 | — | Abonos de esta quincena (indicador, desde el 1 o el 16); "Sin abonar hace más de 30 días" (cuenta desde el último abono) reemplaza a "Deudas de más de 30 días" |

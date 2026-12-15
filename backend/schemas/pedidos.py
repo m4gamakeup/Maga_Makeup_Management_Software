@@ -256,6 +256,12 @@ class PedidoSalida(BaseModel):
     creado_en: datetime
     lineas: list[LineaSalida]
     cuota_inicial: int | None = None  # HU04: null mientras no se fije
+    # HU08: envío, repartidor, despacho y entrega.
+    costo_envio: int | None = None
+    repartidor_nombre: str | None = None
+    repartidor_telefono: str | None = None
+    despachado_en: datetime | None = None
+    entregado_en: datetime | None = None
 
 
 class PagoSalida(BaseModel):
@@ -291,3 +297,4 @@ class PedidoEnLista(BaseModel):
     cantidad_productos: int
     creado_en: datetime
     cuota_inicial: int | None = None  # HU04: null mientras no se fije
+    listo_para_despachar: bool = False  # HU08: cumple pago, existencias y condiciones

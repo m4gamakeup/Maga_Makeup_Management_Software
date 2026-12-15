@@ -269,6 +269,26 @@ API (sin endpoints nuevos):
 - Pantalla: en el estado de cuenta (`/cartera/clientes/[id]`), botón principal *Registrar abono* y uno por cada compra abierta con saldo. Abre un `PanelLateral` con la deuda (la más antigua por defecto), el valor (con *Abonar todo el saldo*), el medio en control segmentado y el comprobante si es transferencia. Desde la tabla de Cartera se llega por el nombre del cliente (no se agregó botón ahí para no chocar con HU13).
 - Inicio del Contador y del Administrador: indicador *Abonos de esta quincena* (suma y cantidad desde el 1 o el 16, hora de Colombia) y la lista *Sin abonar hace más de 30 días*, que cuenta desde el último abono o, sin abonos, desde que nació la deuda.
 
+### Verificar despacho y registrar la entrega (HU08)
+
+- **Alcance** (decisión de Magdiel, 14 dic 2026): HU08 cubre el despacho **y** la entrega. *Entregado* es donde nace la deuda del crédito menor a $100.000 (HU10), y ninguna otra HU lo registraba. El repartidor se escribe en el pedido (nombre y teléfono), sin catálogo de mensajeros.
+- Columnas nuevas en `pedidos` (migración `*_hu08_despacho.sql`): `repartidor_nombre`, `repartidor_telefono` (celular válido o null), `despachado_en`, `despachado_por`, `entregado_en`. La modalidad, la dirección, la fecha acordada y el costo de envío ya existían (HU01).
+- Reglas en `backend/reglas/despacho.py`, con pruebas:
+  - **Pago (E3)**: contado con `estado_pago = pagado` (HU09); crédito desde $100.000 fuera de *Cuota inicial por fijar* y *Esperando cuota inicial* (HU04). *Autorizado* (HU05) cuenta como cuota abonada.
+  - **Existencias (E4)**: se miden con la existencia **de hoy**, no la del registro (HU02).
+  - **Condiciones (E5)**: modalidad y fecha y hora siempre; a domicilio también dirección y costo de envío.
+  - **Envío (RN03)**: en bodega es $0; a domicilio lo escribe la Dueña y lo paga el cliente solo si compró menos de 2 unidades.
+  - Se despacha desde *Registrado*, *Cuota Inicial Abonada* o *Autorizado*; se entrega desde *Despachado* o *Listo para recoger*.
+- Endpoints:
+  - `GET /api/pedidos/{id}`: detalle del pedido con entrega y repartidor (los tres roles). Lo pueden reusar HU04 y HU09.
+  - `GET /api/pedidos/{id}/despacho`: la revisión `{ accion, puede_despachar, pago_pendiente, faltantes, condiciones_faltantes, costo_envio, envio_cliente, unidades }` (los tres roles).
+  - `PUT /api/pedidos/{id}/entrega` (Dueña): guarda las condiciones y el repartidor. `422` por campo; `409` si el pedido ya salió.
+  - `POST /api/pedidos/{id}/despachar` (Dueña): vuelve a revisar todo con el pedido y los productos bloqueados (`FOR UPDATE`), **descuenta las unidades del inventario** (tema abierto 8), deja *Despachado* (domicilio) o *Listo para recoger* (bodega) y, si la deuda ya existía (crédito desde $100.000), le suma el envío con `cargar_envio_a_deuda`. `409` con `campo` `pago`, `existencias`, `entrega` o `estado` y el motivo.
+  - `POST /api/pedidos/{id}/entregar` (Dueña): pasa a *Entregado* con `al_cambiar_estado`; en crédito menor a $100.000 nace la deuda (HU10). `409` si no se ha despachado.
+- La lista de pedidos trae `listo_para_despachar` (pago, existencias de hoy y condiciones completas) y tiene el filtro *Listos para despachar*.
+- Pantalla: cada pedido de la lista abre su detalle en un `PanelLateral` con la revisión (✓ / ✗ con el motivo), el formulario de entrega (solo Dueña y Administrador) y los botones *Despachar* / *Marcar listo para recoger* y luego *Marcar entregado* / *Marcar recogido*. El Contador lo ve en solo lectura.
+- Fuera de HU08: el cierre del pedido de contado entregado y pagado (*Cerrado*). Lo dice la tabla de estados, pero ninguna HU lo pide de forma explícita.
+
 ### Sección Clientes (no es una HU)
 
 Pedido de Sergio (2 dic 2026): una sección para ver a todos los clientes, corregir sus datos y llegar a sus pedidos. Se trabajó con el flujo de una HU (preguntas, plan aprobado, pruebas por escenario), pero **no está en el Product Backlog** de Notion. Pruebas en `backend/tests/api/test_clientes_seccion.py` (`test_clientes_e1_...` a `e9`).
@@ -311,9 +331,9 @@ HU10 y HU11 dependen de estados que llegan después: *Cuota Inicial Abonada* (HU
 | `esperando_cuota_inicial` | Cuota fijada, falta su pago | La Dueña fija la cuota al registrar el pedido o después ($10.000–$100.000, HU04) |
 | `cuota_inicial_abonada` | Cuota pagada completa | Se registra el pago de la cuota; se crea la deuda (HU04, HU10) |
 | `autorizado` | Compra al proveedor autorizada | Requiere compra y (no requiere cuota, o ya está abonada) (HU05) |
-| `listo_para_recoger` | Listo en bodega | Pasa la verificación de despacho con modalidad bodega (HU08) |
-| `despachado` | Salió con el mensajero | Pasa la verificación de despacho con modalidad domicilio (HU08) |
-| `entregado` | El cliente lo recibió | Se registra la entrega o la recogida; si es crédito < $100.000, se crea la deuda (HU10) |
+| `listo_para_recoger` | Listo en bodega | Pasa la verificación de despacho con modalidad bodega; se descuenta el inventario (HU08) |
+| `despachado` | Salió con el mensajero | Pasa la verificación de despacho con modalidad domicilio; se descuenta el inventario (HU08) |
+| `entregado` | El cliente lo recibió | La Dueña registra la entrega o la recogida (HU08); si es crédito < $100.000, se crea la deuda (HU10) |
 | `cerrado` | Terminado | Contado entregado y pagado, o su deuda llegó a $0 (HU16) |
 
 `pedidos.estado_pago` (solo pedidos de contado): `pendiente_de_pago` → `pagado` (HU09). En pedidos a crédito es `null`.
