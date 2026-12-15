@@ -1,15 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CircleAlert, Plus, RotateCw, ShoppingBag } from "lucide-react";
+import { CircleAlert, HandCoins, Plus, RotateCw, ShoppingBag } from "lucide-react";
 
 import { api, type EstadoPedido as Estado, type Pedido, type PedidoEnLista } from "@/lib/api";
 import { formatearFechaHora, formatearPesos, formatearTelefono } from "@/lib/formato";
+import { cn } from "@/lib/utils";
 
 import { Chip } from "../chip";
 import { BadgeInventario, EstadoPedido, nombreEstado } from "../estado-pedido";
 import { claseBoton, Toast } from "../formulario";
 import { avisoPedidoRegistrado } from "./aviso-pedido";
+import { accionCuota, PanelCuotaInicial, type AccionCuota } from "./cuota-inicial";
 import { NuevoPedido } from "./nuevo-pedido";
 
 /** Un estado del pedido, los pedidos con faltantes (HU02) o los de contado sin pagar (HU09). */
@@ -46,6 +48,10 @@ export function ListaPedidos() {
   const [filtro, setFiltro] = useState<Filtro | null>(null);
   const [panelAbierto, setPanelAbierto] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  // HU04: pedido al que se le fija la cuota o se le registra su pago.
+  const [cuota, setCuota] = useState<{ pedido: PedidoEnLista; accion: AccionCuota } | null>(
+    null,
+  );
 
   const cargar = useCallback(async (signal?: AbortSignal) => {
     setCarga({ tipo: "cargando" });
@@ -85,6 +91,28 @@ export function ListaPedidos() {
     setFiltro(null);
     setAviso(avisoPedidoRegistrado(pedido));
     void cargar();
+  }
+
+  function cuotaGuardada(texto: string) {
+    setCuota(null);
+    setAviso(texto);
+    void cargar();
+  }
+
+  /** HU04: "Fijar cuota" o "Registrar pago" según el estado; nada si no hay cuota pendiente. */
+  function botonCuota(pedido: PedidoEnLista) {
+    const accion = accionCuota(pedido);
+    if (!accion) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => setCuota({ pedido, accion })}
+        className={cn(claseBoton.secundario, "h-9 px-2.5 text-[13px]")}
+      >
+        <HandCoins className="size-4" strokeWidth={1.5} aria-hidden="true" />
+        {accion === "fijar" ? "Fijar cuota" : "Registrar pago"}
+      </button>
+    );
   }
 
   const botonNuevo = (
@@ -208,6 +236,15 @@ export function ListaPedidos() {
                   <span className="tabular-nums">{pedido.cantidad_productos}</span>{" "}
                   {pedido.cantidad_productos === 1 ? "producto" : "productos"}
                 </p>
+                {pedido.estado === "esperando_cuota_inicial" && pedido.cuota_inicial !== null && (
+                  <p className="text-xs text-muted-foreground">
+                    Cuota inicial{" "}
+                    <span className="font-medium tabular-nums text-foreground">
+                      {formatearPesos(pedido.cuota_inicial)}
+                    </span>
+                  </p>
+                )}
+                {botonCuota(pedido)}
               </li>
             ))}
           </ul>
@@ -253,6 +290,16 @@ export function ListaPedidos() {
                         {pedido.estado_pago && <EstadoPedido estado={pedido.estado_pago} />}
                         {pedido.requiere_compra && <BadgeInventario valor="requiere_compra" />}
                       </div>
+                      {pedido.estado === "esperando_cuota_inicial" &&
+                        pedido.cuota_inicial !== null && (
+                          <p className="mt-1.5 text-xs text-muted-foreground">
+                            Cuota{" "}
+                            <span className="tabular-nums">
+                              {formatearPesos(pedido.cuota_inicial)}
+                            </span>
+                          </p>
+                        )}
+                      {accionCuota(pedido) && <div className="mt-2">{botonCuota(pedido)}</div>}
                     </td>
                   </tr>
                 ))}
@@ -266,6 +313,13 @@ export function ListaPedidos() {
         abierto={panelAbierto}
         onCerrar={() => setPanelAbierto(false)}
         onGuardado={guardado}
+      />
+      <PanelCuotaInicial
+        pedido={cuota?.pedido ?? null}
+        accion={cuota?.accion ?? "fijar"}
+        onCambiarAccion={(accion) => setCuota((c) => (c ? { ...c, accion } : c))}
+        onCerrar={() => setCuota(null)}
+        onGuardado={cuotaGuardada}
       />
       <Toast mensaje={aviso} onCerrar={() => setAviso(null)} />
     </>

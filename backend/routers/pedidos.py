@@ -1,4 +1,5 @@
-"""Pedidos (HU01, HU02, HU03): registrar, listar, calcular el total y verificar el inventario."""
+"""Pedidos (HU01 a HU04): registrar, listar, calcular el total, verificar el inventario y la
+cuota inicial (fijarla y registrar su pago)."""
 
 from typing import Annotated, Literal
 
@@ -10,11 +11,15 @@ from backend.db import get_session
 from backend.schemas.auth import CurrentUser
 from backend.schemas.pedidos import (
     CalculoPedido,
+    CuotaInicialNueva,
+    PagoCuotaNuevo,
+    PagoCuotaSalida,
     PedidoEnLista,
     PedidoNuevo,
     PedidoParaCalcular,
     PedidoSalida,
 )
+from backend.servicios import cuota_inicial
 from backend.servicios import pedidos as servicio
 
 router = APIRouter(prefix="/pedidos", tags=["pedidos"])
@@ -40,7 +45,8 @@ def registrar_pedido(
 ) -> PedidoSalida:
     """Guarda el pedido con su número (HU01 E1) y verifica sus existencias (HU02).
 
-    Queda Registrado, o Esperando cuota inicial si es a crédito desde $100.000 (HU03, RN01).
+    Queda Registrado; si es a crédito desde $100.000 (RN01), Esperando cuota inicial cuando
+    trae la cuota (HU04) o Cuota inicial por fijar cuando no (HU03).
     """
     return servicio.a_salida(servicio.crear_pedido(session, datos, usuario.document))
 
@@ -67,3 +73,31 @@ def listar_pedidos(
         session, estado=estado, requiere_compra=requiere_compra, cliente_id=cliente_id
     )
     return [servicio.a_lista(p) for p in pedidos]
+
+
+@router.put("/{pedido_id}/cuota-inicial", response_model=PedidoSalida)
+def fijar_cuota_inicial(
+    pedido_id: int,
+    datos: CuotaInicialNueva,
+    session: Annotated[Session, Depends(get_session)],
+    _: Annotated[CurrentUser, Depends(current_user)],
+) -> PedidoSalida:
+    """HU04 E1, E2: fija o corrige la cuota ($10.000–$100.000) antes de pagarla. El pedido
+    queda Esperando cuota inicial. 409 si ya se pagó o si el pedido no la requiere."""
+    return servicio.a_salida(cuota_inicial.fijar_cuota_inicial(session, pedido_id, datos))
+
+
+@router.post(
+    "/{pedido_id}/pago-cuota-inicial",
+    response_model=PagoCuotaSalida,
+    status_code=status.HTTP_201_CREATED,
+)
+def registrar_pago_cuota_inicial(
+    pedido_id: int,
+    datos: PagoCuotaNuevo,
+    session: Annotated[Session, Depends(get_session)],
+    usuario: Annotated[CurrentUser, Depends(current_user)],
+) -> PagoCuotaSalida:
+    """HU04 E3 a E5: pago único por el valor completo de la cuota. El pedido pasa a Cuota
+    Inicial Abonada y nace su deuda por el saldo (HU10)."""
+    return cuota_inicial.registrar_pago_cuota(session, pedido_id, datos, usuario.document)

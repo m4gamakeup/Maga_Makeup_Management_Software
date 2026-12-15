@@ -1,5 +1,6 @@
 from backend.modelos.cliente import Cliente
 from backend.modelos.deuda import Deuda
+from backend.modelos.pago import Pago
 from backend.modelos.pedido import DetallePedido, Pedido
 from backend.modelos.producto import AjusteInventario, Producto, ProductoProveedor
 from backend.modelos.proveedor import Proveedor
@@ -10,6 +11,7 @@ __all__ = [
     "Cliente",
     "Deuda",
     "DetallePedido",
+    "Pago",
     "Pedido",
     "Producto",
     "ProductoProveedor",

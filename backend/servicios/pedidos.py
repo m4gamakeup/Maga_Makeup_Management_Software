@@ -37,6 +37,9 @@ LIMITE_LISTA = 200
 CLIENTE_NO_EXISTE = "El cliente no existe. Búscalo de nuevo por su teléfono."
 PRODUCTO_NO_EXISTE = "Uno de los productos ya no existe. Quítalo y búscalo de nuevo."
 PRODUCTO_DESACTIVADO = "{nombre} está desactivado. Quítalo del pedido o reactívalo en Inventario."
+CUOTA_NO_REQUERIDA = (
+    "Este pedido no requiere cuota inicial: solo los pedidos a crédito desde $100.000."
+)
 
 
 def _productos_del_pedido(
@@ -109,6 +112,9 @@ def crear_pedido(session: Session, datos: PedidoNuevo, documento_usuario: str) -
         for producto_id, cantidad in cantidades.items()
     ]
     total = calcular_total(lineas)
+    # HU04 E1: la cuota se puede fijar al registrar, solo si el pedido la requiere (RN01).
+    if datos.cuota_inicial is not None and not requiere_cuota_inicial(datos.modalidad_pago, total):
+        raise ErrorCampo("cuota_inicial", CUOTA_NO_REQUERIDA)
     # HU02: existencias al momento de guardar. No se apartan ni se descuentan unidades.
     requiere_compra, verificacion = verificar_inventario(
         ItemInventario(producto_id, cantidad, productos[producto_id].existencia)
@@ -122,11 +128,12 @@ def crear_pedido(session: Session, datos: PedidoNuevo, documento_usuario: str) -
     pedido = Pedido(
         cliente_id=cliente.id,
         modalidad_pago=datos.modalidad_pago,
-        # Crédito desde $100.000 sin cuota: Cuota inicial por fijar (HU03, RN01; la cuota al
-        # registrar la agrega HU04). Si no requiere cuota, Registrado.
-        estado=estado_inicial(datos.modalidad_pago, total),
+        # Crédito desde $100.000: Esperando cuota inicial si trae la cuota (HU04), o Cuota
+        # inicial por fijar si no (HU03, RN01). Si no requiere cuota, Registrado.
+        estado=estado_inicial(datos.modalidad_pago, total, datos.cuota_inicial),
         estado_pago=estado_pago_inicial(datos.modalidad_pago),
         total=total,
+        cuota_inicial=datos.cuota_inicial,
         requiere_compra=requiere_compra,
         modalidad_entrega=datos.modalidad_entrega,
         direccion_entrega=direccion,
@@ -185,6 +192,7 @@ def a_salida(pedido: Pedido) -> PedidoSalida:
         direccion_entrega=pedido.direccion_entrega,
         fecha_entrega_acordada=pedido.fecha_entrega_acordada,
         creado_en=pedido.creado_en,
+        cuota_inicial=pedido.cuota_inicial,
         lineas=[
             LineaSalida(
                 producto_id=linea.producto_id,
@@ -215,6 +223,7 @@ def a_lista(pedido: Pedido) -> PedidoEnLista:
         requiere_compra=pedido.requiere_compra,
         cantidad_productos=sum(linea.cantidad for linea in pedido.detalle),
         creado_en=pedido.creado_en,
+        cuota_inicial=pedido.cuota_inicial,
     )
 
 

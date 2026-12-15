@@ -20,6 +20,7 @@ import { FormularioCliente } from "../clientes/formulario-cliente";
 import { BadgeInventario, nombreEstado } from "../estado-pedido";
 import {
   Campo,
+  CampoMonto,
   claseBoton,
   claseCampo,
   claseCampoError,
@@ -79,6 +80,7 @@ export function NuevoPedido({
   const [modalidadEntrega, setModalidadEntrega] = useState<ModalidadEntrega | null>(null);
   const [direccion, setDireccion] = useState(clienteInicial?.direccion_trabajo ?? "");
   const [fecha, setFecha] = useState("");
+  const [cuota, setCuota] = useState<number | null>(null);
   const [errores, setErrores] = useState<Errores>({});
   const [guardando, setGuardando] = useState(false);
   const [calculo, setCalculo] = useState<Calculo | null>(null);
@@ -95,6 +97,7 @@ export function NuevoPedido({
     setModalidadEntrega(null);
     setDireccion(clienteInicial?.direccion_trabajo ?? "");
     setFecha("");
+    setCuota(null);
     setErrores({});
     setGuardando(false);
     setCalculo(null);
@@ -248,6 +251,8 @@ export function NuevoPedido({
         direccion_entrega: modalidadEntrega === "domicilio" ? direccion : null,
         // La fecha se escribe en hora de Colombia (UTC-5, sin horario de verano).
         fecha_entrega_acordada: fecha ? `${fecha}:00-05:00` : null,
+        // HU04 E1: la cuota solo va si el pedido la requiere (lo decide el backend, RN01).
+        cuota_inicial: requiereCuota ? cuota : null,
       });
       reiniciar();
       onGuardado(pedido);
@@ -587,10 +592,28 @@ export function NuevoPedido({
             />
             {/* HU03 · E3 y E4: lo decide el backend (RN01); sin modalidad no se muestra nada. */}
             {requiereCuota === true && (
-              <Nota tono="advertencia">
-                Este pedido requiere cuota inicial. Al guardarlo queda en «
-                {nombreEstado("cuota_inicial_por_fijar")}» hasta que se fije su valor.
-              </Nota>
+              <>
+                <Nota tono="advertencia">
+                  Este pedido requiere cuota inicial, de $10.000 a $100.000.
+                </Nota>
+                {/* HU04 E1, E2: el rango lo valida el backend al guardar. */}
+                <Campo
+                  id="pedido-cuota"
+                  etiqueta="Cuota inicial"
+                  error={errores.cuota_inicial || undefined}
+                  ayuda={`Si la dejas vacía, el pedido queda en «${nombreEstado("cuota_inicial_por_fijar")}» y la fijas después desde Pedidos.`}
+                >
+                  <CampoMonto
+                    id="pedido-cuota"
+                    valor={cuota}
+                    onCambio={(v) => {
+                      setCuota(v);
+                      setErrores((e) => ({ ...e, cuota_inicial: "" }));
+                    }}
+                    error={errores.cuota_inicial || undefined}
+                  />
+                </Campo>
+              </>
             )}
             {requiereCuota === false && <Nota>Este pedido no requiere cuota inicial.</Nota>}
             {modalidadPago === "contado" && (

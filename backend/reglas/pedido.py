@@ -60,3 +60,13 @@ def cuota_inicial_valida(cuota: int) -> bool:
 def estado_pago_inicial(modalidad_pago: str) -> str | None:
     """Un pedido de contado queda pendiente de pago hasta que la Dueña lo confirma (HU09)."""
     return "pendiente_de_pago" if modalidad_pago == "contado" else None
+
+
+# HU04: estados en los que la Dueña puede fijar (o cambiar) la cuota inicial: mientras no se
+# haya pagado. Una vez pagada (Cuota Inicial Abonada) ya no se cambia.
+ESTADOS_CUOTA_EDITABLE = frozenset({ESTADO_CUOTA_POR_FIJAR, ESTADO_ESPERANDO_CUOTA})
+
+
+def puede_fijar_cuota(estado: str) -> bool:
+    """HU04 E1: la cuota se fija (o se corrige) solo antes de registrar su pago."""
+    return estado in ESTADOS_CUOTA_EDITABLE
