@@ -132,7 +132,7 @@ Secciones del menú y su ruta (`src/app/(panel)/...`):
 | Clientes | `/clientes` | Sección de apoyo sin HU (pedido de Sergio, 2 dic 2026): lista con saldo, datos editables, pedidos del cliente y *Nuevo pedido* con el cliente elegido |
 | Cartera | `/cartera` | HU10, HU11, HU13, HU14, HU15, HU16 |
 | Inventario | `/inventario` | HU02 (las existencias suben con la llegada de HU07) |
-| Compras | `/compras` | HU07 (y HU05 cuando cree compras) |
+| Compras | `/compras` | HU07 y HU05 (las compras que crea al autorizar) |
 | Proveedores | `/proveedores` | HU06 (en celular va dentro de *Más*) |
 | Envíos WhatsApp | `/envios` | HU12 (y avisos de pedido cuando tengan HU) |
 | Configuración (solo Administrador) | `/configuracion` | Sin HU todavía: Cloud API, plantillas y estado del sistema (ver sección 6) |
@@ -169,13 +169,15 @@ Los conteos y saldos los calcula el backend; el frontend solo los ordena según 
 | HU02, inventario | Pedidos que necesitan compra; productos agotados (pendiente y lista) | Productos agotados |
 | HU10, HU11 | Cartera por cobrar; clientes con saldo | Cartera por cobrar; clientes con saldo; clientes con más saldo; deudas de más de 30 días |
 | HU13 | El indicador *Clientes con saldo* abre la lista de deudores | El indicador *Clientes con saldo* abre la lista de deudores; *Clientes con más saldo* sale de la misma lista y su enlace es "Ver lista de deudores" |
-| HU04 (pendiente) | Al fijar la cuota, el pedido sale de *sin cuota inicial fijada*; al registrar su pago, sale de *esperando el pago de la cuota inicial* | — |
+| HU04 | Al fijar la cuota, el pedido sale de *sin cuota inicial fijada*; al registrar su pago, sale de *esperando el pago de la cuota inicial*. Esos pendientes abren `/pedidos` filtrado, donde cada pedido tiene su botón *Fijar cuota* o *Registrar pago* | La deuda que nace al pagar la cuota suma en *cartera por cobrar* y *clientes con saldo* (sin indicador nuevo) |
+| HU05 | "Necesitan compra" cuenta solo los pedidos aún sin autorizar y abre `/pedidos?filtro=compra_por_autorizar`; pendiente nuevo de pedidos autorizados con productos sin proveedor (`/pedidos?filtro=sin_proveedor`). Las compras que crea suman en *Compras por recibir* | — |
 | HU06 | Acceso rápido a *Proveedores*. El registro no crea pendientes ni conteos | — (no usan proveedores en su panel) |
 | HU07 | Compras al proveedor por recibir en bodega (pendiente que abre `/compras?filtro=por_recibir`) | — (la llegada la registra la Dueña) |
-| HU08 (pendiente) | Pedidos listos para despachar, en camino o listos para recoger | — |
+| HU08 | Pendiente *Pedidos listos para despachar* (abre `/pedidos?filtro=listo_para_despachar`); listas cortas *En camino* y *Listos para recoger*, con cliente, repartidor y fecha acordada | — (el Contador no despacha) |
 | HU09 (pendiente) | Al confirmar el pago, el pedido sale de *contado sin pago* | — |
 | HU12 (pendiente) | — | Envío de estados de cuenta de la quincena; envíos fallidos (Administrador) |
-| HU14 (pendiente) | — | Abonos de la quincena (indicador); "sin abonar hace más de 30 días" reemplaza a "deudas de más de 30 días" |
+| HU14 | — | Abonos de esta quincena (indicador, desde el 1 o el 16); "Sin abonar hace más de 30 días" (cuenta desde el último abono) reemplaza a "Deudas de más de 30 días" |
+| HU15 | — | No agrega un indicador nuevo: el estado de cuenta se arma en cada consulta, así que *cartera por cobrar*, *clientes con saldo* y *clientes con más saldo* ya reflejan cada deuda y abono. Lo nuevo es la lista de **Movimientos** dentro del estado de cuenta de cada cliente |
 
 ### Configuración (solo Administrador)
 

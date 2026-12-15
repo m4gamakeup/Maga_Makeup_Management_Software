@@ -57,7 +57,7 @@ Por eso **todas** las rutas de FastAPI empiezan con `/api` y Next.js no define r
 │   │   ├── pedido.py         # total, cuota inicial (RN01)
 │   │   ├── inventario.py     # disponibilidad y faltantes
 │   │   ├── envio.py          # RN02, RN03 (quién paga el envío)
-│   │   └── cartera.py        # generar deuda (HU10); abonos y cierre (RN05, RN07, RN08)
+│   │   └── cartera.py        # generar deuda (HU10), estado de cuenta (HU11); abonos en abonos.py (HU14)
 │   ├── servicios/            # Casos de uso: reglas + base de datos en una transacción
 │   ├── whatsapp/             # Cloud API de Meta: cliente, plantillas, webhook (ADR 0002)
 │   ├── routers/              # Endpoints por módulo
@@ -110,14 +110,14 @@ Cada HU crea las tablas que necesita en su migración. Esta es la forma acordada
 | `detalle_compra` | `id`, `compra_id`, `producto_id` (único por compra), `cantidad_comprada` (> 0), `precio_compra` (> 0), `cantidad_recibida` (0 a comprada), `cantidad_aprobada` (0 a recibida) y `observaciones`; las tres últimas en null hasta la llegada. Faltantes = comprada − recibida; rechazadas = recibida − aprobada (se calculan, no se guardan) | HU07 |
 | `mensajeros` | `id`, `nombre`, `telefono` | HU08 |
 | `deudas` | `id`, `pedido_id` (único), `cliente_id`, `valor_total` (total del pedido), `cuota_inicial` (0 si no hubo), `costo_envio` (envío cargado al cliente, RN03), `saldo` (nace en `valor_total + costo_envio − cuota_inicial`), `estado` (`abierta` \| `cerrada`), `creada_en`, `cerrada_en` | HU10, HU16 |
-| `abonos` | `id`, `deuda_id`, `valor` (> 0), `fecha`, `medio`, `comprobante`, `registrado_por` | HU14 |
+| `abonos` | `id`, `deuda_id`, `valor` (> 0), `medio` (`efectivo` \| `transferencia_bancolombia` \| `transferencia_nequi`), `comprobante` (obligatorio en transferencia), `registrado_por`, `registrado_en` | HU14 |
 | `envios_estado_cuenta` | `id`, `cliente_id`, `fecha`, `saldo_enviado`, `whatsapp_message_id`, `estado_entrega` (`sent` \| `delivered` \| `read` \| `failed`) | HU12 |
 | `notificaciones` | `id`, `cliente_id`, `pedido_id`, `plantilla`, `whatsapp_message_id`, `estado_entrega`, `creado_en` | ADR 0002 |
 
 Vistas derivadas (no se guardan a mano, así se cumple RN07):
 
 - `lista_deudores`: clientes con suma de `saldo` de deudas abiertas > 0, con teléfono, local y saldo (HU13, HU16).
-- `movimientos_estado_cuenta`: unión de deudas (cargos) y abonos por cliente, ordenada por fecha (HU11, HU15).
+- `movimientos_estado_cuenta`: no es una vista de la base. HU15 arma los movimientos (compras, cuota inicial y abonos, por fecha) en `backend/servicios/cartera.py` en cada consulta.
 
 `medio` admite: `efectivo`, `transferencia_bancolombia`, `transferencia_nequi`. Si es transferencia, `comprobante` es obligatorio (RN04).
 
@@ -172,9 +172,20 @@ Pedido de Sergio (2 dic 2026), migración `20261202144427_inventario_editar_prod
 - `ProductoSalida` cambió: `proveedor_id` y `proveedor_nombre` se reemplazaron por `proveedores` (`[{proveedor_id, proveedor_nombre, precio_compra}]`, del más alto al más bajo) y se agregó `activo`. `imagen_url` lleva `?v=` para que el navegador no muestre la imagen anterior desde su caché.
 - **Para HU05 y HU07:** qué proveedor se usa en cada compra lo deciden esas HU, eligiendo entre las filas de `producto_proveedores` del producto. Si una compra llega a otro precio, se actualiza la fila de ese proveedor (y así el precio de referencia).
 
+### Cuota inicial (HU04)
+
+- **Al registrar** (`POST /api/pedidos`): campo opcional `cuota_inicial`. Solo se acepta si el pedido es a crédito desde $100.000 (si no, `422` en `cuota_inicial`: "Este pedido no requiere cuota inicial..."). Con valor, el pedido nace en `esperando_cuota_inicial`; sin valor, en `cuota_inicial_por_fijar`.
+- **Después**: `PUT /api/pedidos/{id}/cuota-inicial` `{ cuota_inicial }` fija o corrige la cuota mientras el pedido esté en `cuota_inicial_por_fijar` o `esperando_cuota_inicial`, y lo deja en `esperando_cuota_inicial`. Ya pagada o en un pedido que no la requiere: `409`.
+- Rango ($10.000–$100.000, RN01): `422` en `cuota_inicial` con *"La cuota inicial debe estar entre $10.000 y $100.000"*. Lo valida `cuota_inicial_valida` (`backend/reglas/pedido.py`).
+- **Pago**: `POST /api/pedidos/{id}/pago-cuota-inicial` `{ valor, fecha (AAAA-MM-DD), medio, comprobante }` responde `201` `{ pedido, pago, saldo_deuda }`. Solo desde `esperando_cuota_inicial` (si no, `409`). En una transacción (`backend/servicios/cuota_inicial.py`): guarda la fila en `pagos` (`tipo = cuota_inicial`), llama a `al_cambiar_estado(..., "cuota_inicial_abonada")` (crea la deuda de HU10 y, con HU05, autoriza la compra) y hace commit.
+- Validaciones del pago (`backend/reglas/pago.py`): el valor debe ser **igual** a la cuota (`422` en `valor`: "La cuota inicial se paga en un solo pago por su valor completo ($X)."); la fecha puede ser de hoy o anterior, nunca futura (`422` en `fecha`); medio `efectivo`, `transferencia_bancolombia` o `transferencia_nequi` (`422` en `medio`); la transferencia exige comprobante (`422` en `comprobante`, RN04). En efectivo el comprobante no se guarda.
+- Fecha guardada: si el pago es de hoy, la hora en que se registra; si es de un día anterior, el mediodía de ese día en hora de Colombia (así el estado de cuenta lo ordena después de la compra).
+- **Tabla `pagos`**: la migración `20261215033000_hu04_pagos.sql` usa `create table if not exists` porque producción ya la tiene (commits revertidos del 1 dic, convertida a ids enteros el 3 dic). Agrega el índice único parcial `pagos_pedido_cuota_inicial_unico` (un pago de cuota por pedido). HU09 usa la misma tabla con `tipo = contado`.
+- Pantalla: en `/pedidos`, los pedidos en *Cuota inicial por fijar* muestran **Fijar cuota** y los de *Esperando cuota inicial* muestran su cuota y **Registrar pago**; ambos abren un `PanelLateral` (`src/components/pedidos/cuota-inicial.tsx`). Desde el pago se puede **Corregir cuota**. *Nuevo pedido* muestra el campo *Cuota inicial* cuando el backend dice que la requiere.
+
 ### Compras y llegada de productos (HU07)
 
-Decisiones del Product Owner (Alejandro, 12 dic 2026), porque HU05 aún no creaba las compras:
+Decisiones del Product Owner (Alejandro, 12 dic 2026), tomadas cuando HU05 aún no creaba las compras (ahora las crea: ver [Autorizar compra (HU05)](#autorizar-compra-hu05)):
 
 - **Primero la compra, después la llegada.** La Dueña registra la compra al proveedor (`por_recibir`) con el proveedor y, por producto, la cantidad y el precio de compra. La existencia no cambia hasta la llegada. **HU05** debe crear sus compras en estas mismas tablas (con `pedido_id`), no en otras.
 - **Revisión de calidad por unidades.** En la llegada se anota, por producto, cuántas unidades llegaron y cuántas pasan la revisión. Solo las aprobadas suben a `productos.existencia`. Si hay rechazadas, las observaciones son obligatorias.
@@ -195,6 +206,27 @@ Endpoints (`current_user`; los tres roles pueden usarlos):
 - Inicio: `GET /api/inicio` trae `compras_por_recibir` (regla `compra_por_recibir` en `backend/reglas/inicio.py`).
 - La demostración del sprint 1 no borra un producto de demostración que esté en una compra.
 
+### Autorizar compra (HU05)
+
+Decisiones de Magdiel (14 dic 2026):
+
+- **Cuándo** (RN01): un pedido que requiere compra (HU02) y **no** pide cuota inicial (contado, o crédito menor a $100.000) pasa a `autorizado` en la misma transacción en que se guarda (E1). Un crédito desde $100.000 que requiere compra pasa a `autorizado` cuando entra a `cuota_inicial_abonada`, después de crear su deuda (E2). Mientras espera la cuota no se autoriza y el pedido lo dice (E3). Un pedido sin faltantes no pasa por `autorizado`.
+- **Qué se compra**: por cada producto, las unidades que faltaban al guardar el pedido (`detalle_pedido.faltantes`), al **proveedor más barato** de `producto_proveedores` (empate: el de menor id). Se crea **una compra `por_recibir` por proveedor**, con `pedido_id`, en las tablas de HU07; su llegada se registra igual que cualquier compra.
+- **Producto sin proveedor** (solo tiene el precio "sin proveedor"): el pedido igual queda `autorizado`, pero sin compra para ese producto, y avisa "Compra autorizada, pero X no tiene proveedor: regístrala a mano en Compras.".
+- **Pedidos anteriores a HU05**: los que quedaron en `registrado` con faltantes no se autorizan solos; siguen contando en "necesitan compra" y su compra se registra a mano (HU07).
+
+Reglas en `backend/reglas/autorizacion.py` (pruebas en `backend/tests/reglas/test_autorizacion.py`): `puede_autorizar`, `aviso_autorizacion`, `proveedor_mas_barato`, `agrupar_por_proveedor` y `aviso_sin_proveedor`.
+
+Servicio `backend/servicios/autorizacion.py`:
+
+- `autorizar_si_corresponde(session, pedido, usuario_id)`: no hace commit. La llaman `crear_pedido` (E1) y `al_cambiar_estado` (E2), que ya es el punto único que usará HU04.
+- `avisos_sin_proveedor(session, pedidos)`: en una consulta, el aviso de cada pedido autorizado con productos sin proveedor.
+
+API (sin endpoints nuevos):
+
+- `PedidoSalida` y `PedidoEnLista` traen `aviso_compra`: el aviso de E3 o el de "sin proveedor", o null. `PedidoEnLista.compra_sin_proveedor` sirve para filtrar.
+- Inicio: `requieren_compra` cuenta solo pedidos con faltantes **aún no autorizados** (`ESTADOS_ANTES_DE_AUTORIZAR` en `backend/reglas/inicio.py`). Los autorizados pasan a contarse en `compras_por_recibir`. `autorizados_sin_proveedor` es nuevo.
+
 ### Cartera: generación de la deuda (HU10)
 
 - La deuda **no se crea desde un endpoint**. La genera `al_cambiar_estado(session, pedido, estado_nuevo)` de `backend/servicios/cartera.py`, que cambia el estado del pedido y, si corresponde según `backend/reglas/cartera.py`, crea la deuda. No hace commit: **HU04** (al registrar la cuota completa, `cuota_inicial_abonada`) y **HU08** (al registrar la entrega, `entregado`) deben llamarla dentro de su transacción en vez de asignar `pedido.estado` a mano.
@@ -210,10 +242,11 @@ Endpoints (`current_user`; los tres roles pueden usarlos):
   - `GET /api/clientes/buscar?q=`: hasta 20 clientes (`id`, `nombre`, `telefono`) cuyo nombre contiene `q` o cuyo teléfono empieza por esos dígitos; incluye clientes sin deudas. `422` en `q` si tiene menos de 2 caracteres.
   - Cliente inexistente: `404` "El cliente no existe.".
 - `situacion` la decide `situacion_estado_cuenta` (`backend/reglas/cartera.py`): `sin_movimientos` (nunca tuvo deudas, E4), `al_dia` (tuvo deudas y el saldo total es $0, E3) o `con_saldo` (E1). La interfaz no la recalcula.
-- **Abonos**: la lista `abonos` de cada compra va vacía hasta HU14. Cuando exista la tabla `abonos`, basta con llenarla en `_compra` (`backend/servicios/cartera.py`); la pantalla y el PDF ya muestran cada abono con fecha, medio y valor. HU15 no necesita otro endpoint: el estado de cuenta se arma en cada consulta (RN07).
+- **Abonos**: cada compra trae sus abonos (HU14), del más antiguo al más reciente, con fecha, medio, comprobante y valor; la pantalla y el PDF los muestran. HU15 no necesita otro endpoint: el estado de cuenta se arma en cada consulta (RN07).
 - **PDF**: `backend/servicios/estado_cuenta_pdf.py` con **fpdf2** (Python puro, sin binarios). Fuente base Helvetica: cubre el español; un carácter fuera de ella (un emoji) se cambia por "?" en vez de romper la descarga. HU12 puede reutilizar `generar_pdf(estado)` para el envío por WhatsApp.
 - Pantallas: buscador *Estado de cuenta* en `/cartera`, el nombre del cliente en la tabla de deudas abre su estado de cuenta, y la página `/cartera/clientes/[id]` muestra el saldo, cada compra (tabla en escritorio, tarjetas en celular) y el botón *Exportar PDF* (deshabilitado si no hay movimientos).
 - La página exporta `instant = false`: es la primera ruta dinámica del panel y el menú del layout (`MenuPanel`) lee la URL con `usePathname()` fuera de `<Suspense>`. La próxima ruta dinámica (p. ej. un detalle de pedido) tendrá el mismo aviso; la solución de fondo es envolver el menú en `<Suspense>` en el layout.
+- **Movimientos (HU15, RN07):** la respuesta trae además `movimientos`: cada compra (`tipo = compra`, `cargo` = `valor_compra`), su cuota inicial (`cuota_inicial`, en `abono`) y cada abono (`abono`, con `medio`), ordenados por fecha, el más antiguo primero, con el `saldo` del cliente después de cada uno. El último `saldo` es igual a `saldo_total`. Lo calcula `movimientos_con_saldo` (`backend/reglas/cartera.py`); con la misma fecha va primero la compra, luego su cuota y luego los abonos. La cuota se fecha cuando nació la deuda (es cuando se registró su pago, HU04) y nunca antes de la compra. Nada se guarda: una deuda (HU10) o un abono (HU14) nuevos aparecen en la siguiente consulta, en pantalla y en el PDF (tabla *Movimientos* antes del *Detalle de compras*).
 
 ### Lista de deudores (HU13)
 
@@ -223,6 +256,38 @@ Endpoints (`current_user`; los tres roles pueden usarlos):
 - El Inicio usa la misma función: `clientes_con_saldo` y `mayor_saldo` de `GET /api/inicio` salen de `lista_deudores`, así el número del Inicio y el de la lista no se separan.
 - Pantalla: `/cartera` abre en la pestaña *Deudores* (tabla en escritorio, tarjetas en celular): nombre (abre el estado de cuenta), teléfono, local (dirección de trabajo · Local N, o solo la dirección si no tiene número), número de deudas y saldo pendiente. Estados: cargando, vacío ("Nadie debe nada por ahora") y error con *Reintentar*.
 - Pendiente: el contador de deudores al lado de *Cartera* en el menú (`docs/diseno.md`) no entró en HU13 para no chocar con los cambios del menú de HU06 y HU07; puede agregarse después leyendo `clientes_con_saldo`.
+
+### Registrar abono (HU14)
+
+- **A qué se abona** (decisión de Magdiel, 14 dic 2026; cierra el tema abierto 3 de CONTEXTO.md): cada abono va contra **una deuda**. La pantalla sugiere la más antigua con saldo, y el abono no puede superar el saldo de esa deuda.
+- **Quién**: Dueña, Contador y Administrador (tema abierto 5).
+- Endpoint: `POST /api/deudas/{id}/abonos` con `{ valor, medio, comprobante }` → `201 { abono, deuda_id, saldo_anterior, saldo, saldada }`.
+  - `422` con campo: `valor` *"El abono debe ser mayor a $0."* o *"El abono no puede ser mayor que el saldo pendiente ($ X)."*; `medio` *"El medio de pago debe ser efectivo o transferencia (Bancolombia o Nequi)."*; `comprobante` *"Escribe el número de comprobante de la transferencia."* En efectivo el comprobante no se guarda.
+  - `409` *"La deuda ya está cerrada: no recibe abonos."*; `404` *"La deuda no existe."*.
+- Reglas en `backend/reglas/cartera.py`: `validar_abono` (RN05), `saldo_tras_abono`, `medio_valido` y `requiere_comprobante` (RN04), `deuda_saldada`.
+- Servicio `backend/servicios/abonos.py`, en una transacción con la deuda bloqueada (`FOR UPDATE OF deudas`): guarda el abono y baja `deudas.saldo`. Si el saldo queda en $0 llama a **`al_saldar_deuda(session, deuda)`**, el punto de enganche de **HU16** (Alejandro): hoy está vacío y la deuda queda *abierta* con saldo $0 hasta que HU16 la cierre (RN08). Mientras tanto ya no recibe abonos (cualquier valor supera el saldo $0).
+- Pantalla: en el estado de cuenta (`/cartera/clientes/[id]`), botón principal *Registrar abono* y uno por cada compra abierta con saldo. Abre un `PanelLateral` con la deuda (la más antigua por defecto), el valor (con *Abonar todo el saldo*), el medio en control segmentado y el comprobante si es transferencia. Desde la tabla de Cartera se llega por el nombre del cliente (no se agregó botón ahí para no chocar con HU13).
+- Inicio del Contador y del Administrador: indicador *Abonos de esta quincena* (suma y cantidad desde el 1 o el 16, hora de Colombia) y la lista *Sin abonar hace más de 30 días*, que cuenta desde el último abono o, sin abonos, desde que nació la deuda.
+
+### Verificar despacho y registrar la entrega (HU08)
+
+- **Alcance** (decisión de Magdiel, 14 dic 2026): HU08 cubre el despacho **y** la entrega. *Entregado* es donde nace la deuda del crédito menor a $100.000 (HU10), y ninguna otra HU lo registraba. El repartidor se escribe en el pedido (nombre y teléfono), sin catálogo de mensajeros.
+- Columnas nuevas en `pedidos` (migración `*_hu08_despacho.sql`): `repartidor_nombre`, `repartidor_telefono` (celular válido o null), `despachado_en`, `despachado_por`, `entregado_en`. La modalidad, la dirección, la fecha acordada y el costo de envío ya existían (HU01).
+- Reglas en `backend/reglas/despacho.py`, con pruebas:
+  - **Pago (E3)**: contado con `estado_pago = pagado` (HU09); crédito desde $100.000 fuera de *Cuota inicial por fijar* y *Esperando cuota inicial* (HU04). *Autorizado* (HU05) cuenta como cuota abonada.
+  - **Existencias (E4)**: se miden con la existencia **de hoy**, no la del registro (HU02).
+  - **Condiciones (E5)**: modalidad y fecha y hora siempre; a domicilio también dirección y costo de envío.
+  - **Envío (RN03)**: en bodega es $0; a domicilio lo escribe la Dueña y lo paga el cliente solo si compró menos de 2 unidades.
+  - Se despacha desde *Registrado*, *Cuota Inicial Abonada* o *Autorizado*; se entrega desde *Despachado* o *Listo para recoger*.
+- Endpoints:
+  - `GET /api/pedidos/{id}`: detalle del pedido con entrega y repartidor (los tres roles). Lo pueden reusar HU04 y HU09.
+  - `GET /api/pedidos/{id}/despacho`: la revisión `{ accion, puede_despachar, pago_pendiente, faltantes, condiciones_faltantes, costo_envio, envio_cliente, unidades }` (los tres roles).
+  - `PUT /api/pedidos/{id}/entrega` (Dueña): guarda las condiciones y el repartidor. `422` por campo; `409` si el pedido ya salió.
+  - `POST /api/pedidos/{id}/despachar` (Dueña): vuelve a revisar todo con el pedido y los productos bloqueados (`FOR UPDATE`), **descuenta las unidades del inventario** (tema abierto 8), deja *Despachado* (domicilio) o *Listo para recoger* (bodega) y, si la deuda ya existía (crédito desde $100.000), le suma el envío con `cargar_envio_a_deuda`. `409` con `campo` `pago`, `existencias`, `entrega` o `estado` y el motivo.
+  - `POST /api/pedidos/{id}/entregar` (Dueña): pasa a *Entregado* con `al_cambiar_estado`; en crédito menor a $100.000 nace la deuda (HU10). `409` si no se ha despachado.
+- La lista de pedidos trae `listo_para_despachar` (pago, existencias de hoy y condiciones completas) y tiene el filtro *Listos para despachar*.
+- Pantalla: cada pedido de la lista abre su detalle en un `PanelLateral` con la revisión (✓ / ✗ con el motivo), el formulario de entrega (solo Dueña y Administrador) y los botones *Despachar* / *Marcar listo para recoger* y luego *Marcar entregado* / *Marcar recogido*. El Contador lo ve en solo lectura.
+- Fuera de HU08: el cierre del pedido de contado entregado y pagado (*Cerrado*). Lo dice la tabla de estados, pero ninguna HU lo pide de forma explícita.
 
 ### Sección Clientes (no es una HU)
 
@@ -266,9 +331,9 @@ HU10 y HU11 dependen de estados que llegan después: *Cuota Inicial Abonada* (HU
 | `esperando_cuota_inicial` | Cuota fijada, falta su pago | La Dueña fija la cuota al registrar el pedido o después ($10.000–$100.000, HU04) |
 | `cuota_inicial_abonada` | Cuota pagada completa | Se registra el pago de la cuota; se crea la deuda (HU04, HU10) |
 | `autorizado` | Compra al proveedor autorizada | Requiere compra y (no requiere cuota, o ya está abonada) (HU05) |
-| `listo_para_recoger` | Listo en bodega | Pasa la verificación de despacho con modalidad bodega (HU08) |
-| `despachado` | Salió con el mensajero | Pasa la verificación de despacho con modalidad domicilio (HU08) |
-| `entregado` | El cliente lo recibió | Se registra la entrega o la recogida; si es crédito < $100.000, se crea la deuda (HU10) |
+| `listo_para_recoger` | Listo en bodega | Pasa la verificación de despacho con modalidad bodega; se descuenta el inventario (HU08) |
+| `despachado` | Salió con el mensajero | Pasa la verificación de despacho con modalidad domicilio; se descuenta el inventario (HU08) |
+| `entregado` | El cliente lo recibió | La Dueña registra la entrega o la recogida (HU08); si es crédito < $100.000, se crea la deuda (HU10) |
 | `cerrado` | Terminado | Contado entregado y pagado, o su deuda llegó a $0 (HU16) |
 
 `pedidos.estado_pago` (solo pedidos de contado): `pendiente_de_pago` → `pagado` (HU09). En pedidos a crédito es `null`.
@@ -281,7 +346,7 @@ En la interfaz se muestran con su nombre legible: "Registrado", "Esperando cuota
 
 | Valor | Significado | Se llega cuando |
 | --- | --- | --- |
-| `por_recibir` | Compra registrada, aún no llega a la bodega | La Dueña registra la compra (HU07; HU05 las creará al autorizar) |
+| `por_recibir` | Compra registrada, aún no llega a la bodega | La Dueña registra la compra (HU07), o HU05 la crea al autorizar el pedido |
 | `recibida` | Llegó completa y todo pasó la revisión de calidad | Se registra la llegada sin faltantes ni rechazadas |
 | `recibida_con_novedades` | Llegó con faltantes o con unidades rechazadas | Se registra la llegada y faltó o se rechazó algo. La compra queda cerrada |
 

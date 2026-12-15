@@ -1,19 +1,46 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CircleAlert, Plus, RotateCw, ShoppingBag } from "lucide-react";
+import { CircleAlert, HandCoins, Plus, RotateCw, ShoppingBag } from "lucide-react";
 
-import { api, type EstadoPedido as Estado, type Pedido, type PedidoEnLista } from "@/lib/api";
+import { api, type EstadoPedido as Estado, type Id, type Pedido, type PedidoEnLista } from "@/lib/api";
 import { formatearFechaHora, formatearPesos, formatearTelefono } from "@/lib/formato";
+import { cn } from "@/lib/utils";
 
 import { Chip } from "../chip";
 import { BadgeInventario, EstadoPedido, nombreEstado } from "../estado-pedido";
 import { claseBoton, Toast } from "../formulario";
+import { PanelLateral } from "../panel-lateral";
 import { avisoPedidoRegistrado } from "./aviso-pedido";
+import { accionCuota, PanelCuotaInicial, type AccionCuota } from "./cuota-inicial";
+import { DetallePedido } from "./detalle-pedido";
 import { NuevoPedido } from "./nuevo-pedido";
 
-/** Un estado del pedido, los pedidos con faltantes (HU02) o los de contado sin pagar (HU09). */
-type Filtro = Estado | "requiere_compra" | "pendiente_de_pago";
+/**
+ * Un estado del pedido, los pedidos con faltantes (HU02), los de contado sin pagar (HU09) o,
+ * desde el Inicio, los que aún esperan autorizar su compra y los autorizados sin proveedor (HU05)
+ * y los que ya pueden salir (HU08).
+ */
+type Filtro =
+  | Estado
+  | "requiere_compra"
+  | "pendiente_de_pago"
+  | "compra_por_autorizar"
+  | "sin_proveedor"
+  | "listo_para_despachar";
+
+/** HU05: estados en los que la compra al proveedor aún no se ha autorizado. */
+const ESTADOS_ANTES_DE_AUTORIZAR: readonly Estado[] = [
+  "registrado",
+  "cuota_inicial_por_fijar",
+  "esperando_cuota_inicial",
+  "cuota_inicial_abonada",
+];
+
+const NOMBRE_FILTRO_DEL_INICIO: Partial<Record<Filtro, string>> = {
+  compra_por_autorizar: "Compra por autorizar",
+  sin_proveedor: "Autorizados sin proveedor",
+};
 
 /** Filtros que el Inicio puede abrir con `/pedidos?filtro=...`. */
 const FILTROS_DESDE_URL: readonly Filtro[] = [
@@ -21,6 +48,11 @@ const FILTROS_DESDE_URL: readonly Filtro[] = [
   "esperando_cuota_inicial",
   "requiere_compra",
   "pendiente_de_pago",
+  "compra_por_autorizar",
+  "sin_proveedor",
+  "listo_para_despachar",
+  "despachado",
+  "listo_para_recoger",
 ];
 
 function filtroDeLaUrl(): Filtro | null {
@@ -32,6 +64,10 @@ function cumpleFiltro(pedido: PedidoEnLista, filtro: Filtro | null): boolean {
   if (!filtro) return true;
   if (filtro === "requiere_compra") return pedido.requiere_compra;
   if (filtro === "pendiente_de_pago") return pedido.estado_pago === "pendiente_de_pago";
+  if (filtro === "compra_por_autorizar")
+    return pedido.requiere_compra && ESTADOS_ANTES_DE_AUTORIZAR.includes(pedido.estado);
+  if (filtro === "sin_proveedor") return pedido.compra_sin_proveedor === true;
+  if (filtro === "listo_para_despachar") return pedido.listo_para_despachar;
   return pedido.estado === filtro;
 }
 
@@ -45,7 +81,12 @@ export function ListaPedidos() {
   const [carga, setCarga] = useState<Carga>({ tipo: "cargando" });
   const [filtro, setFiltro] = useState<Filtro | null>(null);
   const [panelAbierto, setPanelAbierto] = useState(false);
+  const [detalle, setDetalle] = useState<Id | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  // HU04: pedido al que se le fija la cuota o se le registra su pago.
+  const [cuota, setCuota] = useState<{ pedido: PedidoEnLista; accion: AccionCuota } | null>(
+    null,
+  );
 
   const cargar = useCallback(async (signal?: AbortSignal) => {
     setCarga({ tipo: "cargando" });
@@ -64,18 +105,30 @@ export function ListaPedidos() {
     return () => control.abort();
   }, [cargar]);
 
-  const { conteos, conFaltantes, sinPagar } = useMemo(() => {
+  const { conteos, conFaltantes, sinPagar, paraDespachar } = useMemo(() => {
     const mapa = new Map<Estado, number>();
     let faltantes = 0;
     let pendientes = 0;
+    let listos = 0;
     if (carga.tipo === "listo")
       for (const p of carga.pedidos) {
         mapa.set(p.estado, (mapa.get(p.estado) ?? 0) + 1);
         if (p.requiere_compra) faltantes += 1;
         if (p.estado_pago === "pendiente_de_pago") pendientes += 1;
+        if (p.listo_para_despachar) listos += 1;
       }
-    return { conteos: mapa, conFaltantes: faltantes, sinPagar: pendientes };
+    return { conteos: mapa, conFaltantes: faltantes, sinPagar: pendientes, paraDespachar: listos };
   }, [carga]);
+
+  /** Después de despachar o entregar: avisa y vuelve a pedir la lista sin el esqueleto. */
+  const cambioEnDetalle = useCallback(async (mensaje: string) => {
+    setAviso(mensaje);
+    try {
+      setCarga({ tipo: "listo", pedidos: await api.pedidos({ cache: "no-store" }) });
+    } catch {
+      // La lista queda como estaba; el aviso ya dijo qué pasó.
+    }
+  }, []);
 
   const visibles =
     carga.tipo === "listo" ? carga.pedidos.filter((p) => cumpleFiltro(p, filtro)) : [];
@@ -85,6 +138,31 @@ export function ListaPedidos() {
     setFiltro(null);
     setAviso(avisoPedidoRegistrado(pedido));
     void cargar();
+  }
+
+  function cuotaGuardada(texto: string) {
+    setCuota(null);
+    setAviso(texto);
+    void cargar();
+  }
+
+  /** HU04: "Fijar cuota" o "Registrar pago" según el estado; nada si no hay cuota pendiente. */
+  function botonCuota(pedido: PedidoEnLista) {
+    const accion = accionCuota(pedido);
+    if (!accion) return null;
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation(); // en escritorio la fila abre el detalle (HU08)
+          setCuota({ pedido, accion });
+        }}
+        className={cn(claseBoton.secundario, "h-9 px-2.5 text-[13px]")}
+      >
+        <HandCoins className="size-4" strokeWidth={1.5} aria-hidden="true" />
+        {accion === "fijar" ? "Fijar cuota" : "Registrar pago"}
+      </button>
+    );
   }
 
   const botonNuevo = (
@@ -125,6 +203,20 @@ export function ListaPedidos() {
                 onClick={() => setFiltro("requiere_compra")}
               >
                 Requiere compra <span className="tabular-nums">{conFaltantes}</span>
+              </Chip>
+            )}
+            {filtro && NOMBRE_FILTRO_DEL_INICIO[filtro] && (
+              <Chip activo onClick={() => setFiltro(filtro)}>
+                {NOMBRE_FILTRO_DEL_INICIO[filtro]}{" "}
+                <span className="tabular-nums">{visibles.length}</span>
+              </Chip>
+            )}
+            {paraDespachar > 0 && (
+              <Chip
+                activo={filtro === "listo_para_despachar"}
+                onClick={() => setFiltro("listo_para_despachar")}
+              >
+                Listos para despachar <span className="tabular-nums">{paraDespachar}</span>
               </Chip>
             )}
             {sinPagar > 0 && (
@@ -182,7 +274,13 @@ export function ListaPedidos() {
         {visibles.length > 0 && (
           <ul className="divide-y divide-border-soft border-t border-border-soft md:hidden">
             {visibles.map((pedido) => (
-              <li key={pedido.id} className="space-y-2 px-4 py-3 text-sm">
+              <li key={pedido.id}>
+                <button
+                  type="button"
+                  onClick={() => setDetalle(pedido.id)}
+                  aria-label={`Ver el pedido #${pedido.id} de ${pedido.cliente.nombre}`}
+                  className="block w-full space-y-2 px-4 py-3 text-left text-sm transition-colors duration-150 hover:bg-fila-hover"
+                >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-medium tabular-nums">#{pedido.id}</p>
                   <div className="flex flex-wrap gap-1.5">
@@ -191,6 +289,7 @@ export function ListaPedidos() {
                     {pedido.requiere_compra && <BadgeInventario valor="requiere_compra" />}
                   </div>
                 </div>
+                {pedido.aviso_compra && <AvisoCompra texto={pedido.aviso_compra} />}
                 <div className="flex items-end justify-between gap-3">
                   <div className="min-w-0">
                     <p className="break-words font-medium">{pedido.cliente.nombre}</p>
@@ -208,6 +307,16 @@ export function ListaPedidos() {
                   <span className="tabular-nums">{pedido.cantidad_productos}</span>{" "}
                   {pedido.cantidad_productos === 1 ? "producto" : "productos"}
                 </p>
+                {pedido.estado === "esperando_cuota_inicial" && pedido.cuota_inicial !== null && (
+                  <p className="text-xs text-muted-foreground">
+                    Cuota inicial{" "}
+                    <span className="font-medium tabular-nums text-foreground">
+                      {formatearPesos(pedido.cuota_inicial)}
+                    </span>
+                  </p>
+                )}
+                </button>
+                {accionCuota(pedido) && <div className="px-4 pb-3">{botonCuota(pedido)}</div>}
               </li>
             ))}
           </ul>
@@ -229,8 +338,24 @@ export function ListaPedidos() {
               </thead>
               <tbody className="divide-y divide-border-soft border-t border-border-soft">
                 {visibles.map((pedido) => (
-                  <tr key={pedido.id} className="transition-colors duration-150 hover:bg-fila-hover">
-                    <td className="px-5 py-3 font-medium tabular-nums">#{pedido.id}</td>
+                  <tr
+                    key={pedido.id}
+                    onClick={() => setDetalle(pedido.id)}
+                    className="cursor-pointer transition-colors duration-150 hover:bg-fila-hover"
+                  >
+                    <td className="px-5 py-3 font-medium tabular-nums">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDetalle(pedido.id);
+                        }}
+                        aria-label={`Ver el pedido #${pedido.id}`}
+                        className="rounded underline-offset-2 hover:underline"
+                      >
+                        #{pedido.id}
+                      </button>
+                    </td>
                     <td className="px-3 py-3">
                       <p className="font-medium">{pedido.cliente.nombre}</p>
                       <p className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
@@ -253,6 +378,17 @@ export function ListaPedidos() {
                         {pedido.estado_pago && <EstadoPedido estado={pedido.estado_pago} />}
                         {pedido.requiere_compra && <BadgeInventario valor="requiere_compra" />}
                       </div>
+                      {pedido.estado === "esperando_cuota_inicial" &&
+                        pedido.cuota_inicial !== null && (
+                          <p className="mt-1.5 text-xs text-muted-foreground">
+                            Cuota{" "}
+                            <span className="tabular-nums">
+                              {formatearPesos(pedido.cuota_inicial)}
+                            </span>
+                          </p>
+                        )}
+                      {accionCuota(pedido) && <div className="mt-2">{botonCuota(pedido)}</div>}
+                      {pedido.aviso_compra && <AvisoCompra texto={pedido.aviso_compra} />}
                     </td>
                   </tr>
                 ))}
@@ -262,13 +398,40 @@ export function ListaPedidos() {
         )}
       </section>
 
+      <PanelLateral
+        abierto={detalle !== null}
+        onCerrar={() => setDetalle(null)}
+        sobretitulo="Pedido"
+        titulo={detalle !== null ? `Pedido #${detalle}` : ""}
+      >
+        {detalle !== null && (
+          <DetallePedido key={detalle} pedidoId={detalle} onCambio={(m) => void cambioEnDetalle(m)} />
+        )}
+      </PanelLateral>
       <NuevoPedido
         abierto={panelAbierto}
         onCerrar={() => setPanelAbierto(false)}
         onGuardado={guardado}
+      />
+      <PanelCuotaInicial
+        pedido={cuota?.pedido ?? null}
+        accion={cuota?.accion ?? "fijar"}
+        onCambiarAccion={(accion) => setCuota((c) => (c ? { ...c, accion } : c))}
+        onCerrar={() => setCuota(null)}
+        onGuardado={cuotaGuardada}
       />
       <Toast mensaje={aviso} onCerrar={() => setAviso(null)} />
     </>
   );
 }
 
+
+/** HU05: por qué la compra aún no se autoriza (E3) o qué hay que comprar a mano. */
+function AvisoCompra({ texto }: { texto: string }) {
+  return (
+    <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground">
+      <CircleAlert className="mt-px size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+      <span className="break-words">{texto}</span>
+    </p>
+  );
+}

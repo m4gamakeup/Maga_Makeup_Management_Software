@@ -228,6 +228,8 @@ export type PedidoNuevo = {
   modalidad_entrega: ModalidadEntrega | null;
   direccion_entrega: string | null;
   fecha_entrega_acordada: string | null;
+  /** HU04: solo crédito desde $100.000; `null` lo deja en «Cuota inicial por fijar». */
+  cuota_inicial?: number | null;
 };
 
 export type Pedido = {
@@ -241,10 +243,23 @@ export type Pedido = {
   requiere_cuota_inicial: boolean;
   /** HU02: algún producto no alcanzaba con la existencia al guardar el pedido. */
   requiere_compra: boolean;
+  /**
+   * HU05: por qué la compra aún no se autoriza (espera la cuota inicial) o qué productos sin
+   * proveedor hay que comprar a mano. `null` si no hay nada que avisar.
+   */
+  aviso_compra?: string | null;
   modalidad_entrega: ModalidadEntrega | null;
   direccion_entrega: string | null;
   fecha_entrega_acordada: string | null;
   creado_en: string;
+  /** HU04: `null` mientras no se fije. */
+  cuota_inicial: number | null;
+  /** HU08: envío, repartidor, despacho y entrega. */
+  costo_envio?: number | null;
+  repartidor_nombre?: string | null;
+  repartidor_telefono?: string | null;
+  despachado_en?: string | null;
+  entregado_en?: string | null;
   lineas: {
     producto_id: Id;
     nombre: string;
@@ -292,8 +307,80 @@ export type PedidoEnLista = {
   estado_pago: EstadoPago | null;
   total: number;
   requiere_compra: boolean;
+  /** HU05: igual que en `Pedido`. */
+  aviso_compra?: string | null;
+  /** HU05: autorizado con productos sin proveedor (la compra se registra a mano). */
+  compra_sin_proveedor?: boolean;
   cantidad_productos: number;
   creado_en: string;
+  /** HU04: `null` mientras no se fije. */
+  cuota_inicial: number | null;
+  /** HU08: cumple pago, existencias de hoy y condiciones de entrega; solo falta despacharlo. */
+  listo_para_despachar: boolean;
+};
+
+// --- HU04 · Cuota inicial ---------------------------------------------------------------
+
+/** RN04: efectivo o transferencia (Bancolombia o Nequi). */
+export type MedioDePago = "efectivo" | "transferencia_bancolombia" | "transferencia_nequi";
+
+export const MEDIO_DE_PAGO_LABEL: Record<MedioDePago, string> = {
+  efectivo: "Efectivo",
+  transferencia_bancolombia: "Bancolombia",
+  transferencia_nequi: "Nequi",
+};
+
+/** Pago de la cuota inicial: único y por su valor completo (HU04 E3 a E5). */
+export type PagoCuotaNuevo = {
+  valor: number | null;
+  /** AAAA-MM-DD, hoy o antes. */
+  fecha: string;
+  medio: MedioDePago | null;
+  /** Obligatorio si el medio es una transferencia (RN04). */
+  comprobante: string | null;
+};
+
+export type PagoCuota = {
+  pedido: Pedido;
+  pago: {
+    id: Id;
+    pedido_id: Id;
+    tipo: string;
+    valor: number;
+    fecha: string;
+    medio: MedioDePago;
+    comprobante: string | null;
+  };
+  /** Saldo con el que nació la deuda (HU10); 0 si la cuota cubrió todo el pedido. */
+  saldo_deuda: number;
+};
+
+// --- HU08 · Despacho y entrega ---------------------------------------------------------
+
+/** Condiciones de entrega y repartidor que guarda la Dueña antes de despachar. */
+export type EntregaNueva = {
+  modalidad_entrega: ModalidadEntrega | null;
+  fecha_entrega_acordada: string | null;
+  direccion_entrega: string | null;
+  costo_envio: number | null;
+  repartidor_nombre: string | null;
+  repartidor_telefono: string | null;
+};
+
+/** La revisión antes de despachar (HU08 E1–E5). La decide el backend. */
+export type VerificacionDespacho = {
+  pedido_id: Id;
+  estado: EstadoPedido;
+  modalidad_entrega: ModalidadEntrega | null;
+  accion: "despachar" | "listo_para_recoger" | "entregar" | null;
+  puede_despachar: boolean;
+  pago_pendiente: string | null;
+  faltantes: { producto_id: Id; nombre: string; cantidad: number; existencia: number; faltan: number }[];
+  condiciones_faltantes: { campo: string; mensaje: string }[];
+  costo_envio: number | null;
+  /** RN03: lo que se le suma al pedido del cliente por el envío. */
+  envio_cliente: number;
+  unidades: number;
 };
 
 // --- HU07 · Compras al proveedor y llegada de productos -------------------------------
@@ -397,11 +484,30 @@ export type DeudasCliente = {
 export type SituacionEstadoCuenta = "sin_movimientos" | "al_dia" | "con_saldo";
 
 /** Un abono a una deuda. Llegan con HU14; mientras tanto la lista viene vacía. */
+export type MedioPago = "efectivo" | "transferencia_bancolombia" | "transferencia_nequi";
+
+/** Un abono a una deuda (HU14). */
 export type Abono = {
   id: Id;
   valor: number;
   fecha: string;
-  medio: string;
+  medio: MedioPago;
+  comprobante: string | null;
+};
+
+export type AbonoNuevo = {
+  valor: number | null;
+  medio: MedioPago | null;
+  comprobante: string | null;
+};
+
+/** Respuesta al registrar un abono: cómo quedó la deuda (HU14 E1, E3). */
+export type AbonoRegistrado = {
+  abono: Abono;
+  deuda_id: Id;
+  saldo_anterior: number;
+  saldo: number;
+  saldada: boolean;
 };
 
 /** Una compra a crédito: valor_compra = valor_total + costo_envio;
@@ -421,12 +527,26 @@ export type CompraEstadoCuenta = {
 };
 
 /** Estado de cuenta de un cliente: compras por fecha (la más antigua primero) y saldo. */
+/** HU15: una compra (cargo), la cuota inicial o un abono, con el saldo justo después (RN07). */
+export type MovimientoEstadoCuenta = {
+  fecha: string;
+  tipo: "compra" | "cuota_inicial" | "abono";
+  pedido_id: Id;
+  deuda_id: Id;
+  cargo: number;
+  abono: number;
+  saldo: number;
+  medio: string | null;
+};
+
 export type EstadoCuenta = {
   cliente: ClienteResumen;
   fecha_consulta: string;
   situacion: SituacionEstadoCuenta;
   saldo_total: number;
   compras: CompraEstadoCuenta[];
+  /** HU15: todos los movimientos por fecha, el más antiguo primero. */
+  movimientos: MovimientoEstadoCuenta[];
 };
 
 /** Un archivo descargado de la API, con el nombre que propone el backend. */
@@ -471,6 +591,14 @@ function postJson<T>(path: string, body: unknown, method: "POST" | "PUT" = "POST
 // --- Inicio por rol (docs/diseno.md, "Paneles por rol") -------------------------------
 
 /** Lo que el Inicio de cada rol necesita. Los conteos y saldos los calcula el backend. */
+export type PedidoPorEntregar = {
+  id: Id;
+  cliente: ClienteResumen;
+  estado: EstadoPedido;
+  fecha_entrega_acordada: string | null;
+  repartidor_nombre: string | null;
+};
+
 export type Inicio = {
   cartera_por_cobrar: number;
   clientes_con_saldo: number;
@@ -479,11 +607,19 @@ export type Inicio = {
   cuota_inicial_por_fijar: number;
   esperando_cuota_inicial: number;
   contado_sin_pagar: number;
+  /** HU02/HU05: pedidos con faltantes cuya compra aún no se autoriza. */
   requieren_compra: number;
+  /** HU05: pedidos autorizados con productos sin proveedor. */
+  autorizados_sin_proveedor?: number;
   /** HU07: compras al proveedor que aún no llegan a la bodega. */
   compras_por_recibir: number;
   agotados: { id: Id; nombre: string; marca: string }[];
+  /** HU08: pedidos que ya pueden salir, en camino y listos para recoger. */
+  listos_para_despachar: number;
+  en_camino: PedidoPorEntregar[];
+  listos_para_recoger: PedidoPorEntregar[];
   mayor_saldo: { cliente: ClienteResumen; saldo: number; deudas: number }[];
+  /** Deudas abiertas sin abonar hace más de 30 días (desde el último abono o la creación). */
   deudas_antiguas: number;
   deudas_antiguas_lista: {
     id: Id;
@@ -491,8 +627,13 @@ export type Inicio = {
     pedido_id: Id;
     saldo: number;
     creada_en: string;
+    ultimo_abono_en: string | null;
     dias: number;
   }[];
+  /** Abonos de la quincena en curso (HU14): suma, cantidad y desde cuándo. */
+  abonos_quincena: number;
+  abonos_quincena_cantidad: number;
+  quincena_desde: string;
 };
 
 export const api = {
@@ -564,6 +705,23 @@ export const api = {
       init,
     ),
   registrarPedido: (datos: PedidoNuevo) => postJson<Pedido>("/pedidos", datos),
+  /** HU04 E1, E2: fija o corrige la cuota inicial antes de pagarla. */
+  fijarCuotaInicial: (pedidoId: Id, cuota: number | null) =>
+    postJson<Pedido>(
+      `/pedidos/${encodeURIComponent(pedidoId)}/cuota-inicial`,
+      { cuota_inicial: cuota },
+      "PUT",
+    ),
+  /** HU04 E3 a E5: pago único de la cuota; el pedido pasa a Cuota Inicial Abonada. */
+  registrarPagoCuota: (pedidoId: Id, datos: PagoCuotaNuevo) =>
+    postJson<PagoCuota>(`/pedidos/${encodeURIComponent(pedidoId)}/pago-cuota-inicial`, datos),
+  pedido: (id: Id, init?: RequestInit) => request<Pedido>(`/pedidos/${encodeURIComponent(id)}`, init),
+  verificarDespacho: (id: Id, init?: RequestInit) =>
+    request<VerificacionDespacho>(`/pedidos/${encodeURIComponent(id)}/despacho`, init),
+  guardarEntrega: (id: Id, datos: EntregaNueva) =>
+    postJson<Pedido>(`/pedidos/${encodeURIComponent(id)}/entrega`, datos, "PUT"),
+  despachar: (id: Id) => postJson<Pedido>(`/pedidos/${encodeURIComponent(id)}/despachar`, {}),
+  entregar: (id: Id) => postJson<Pedido>(`/pedidos/${encodeURIComponent(id)}/entregar`, {}),
   calcularPedido: (datos: PedidoParaCalcular, init?: RequestInit) =>
     request<CalculoPedido>("/pedidos/calculo", {
       ...init,
@@ -593,6 +751,8 @@ export const api = {
   estadoDemo: (init?: RequestInit) => request<EstadoDemo>("/demo/sprint1", init),
   cargarDemo: () => request<DemoCargada>("/demo/sprint1", { method: "POST" }),
   borrarDemo: () => request<DemoBorrada>("/demo/sprint1", { method: "DELETE" }),
+  registrarAbono: (deudaId: Id, datos: AbonoNuevo) =>
+    postJson<AbonoRegistrado>(`/deudas/${encodeURIComponent(String(deudaId))}/abonos`, datos),
   estadoDeCuentaPdf: (clienteId: Id) =>
     requestArchivo(
       `/clientes/${encodeURIComponent(clienteId)}/estado-de-cuenta.pdf`,

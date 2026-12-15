@@ -1,5 +1,6 @@
-"""Reglas de cartera: cuándo nace una deuda, con qué saldo y cómo se lee el estado de cuenta
-(HU10, HU11, HU13, RN01, RN07, RN08).
+"""Reglas de cartera: cuándo nace una deuda, con qué saldo, cómo se lee el estado de cuenta,
+quién es deudor y cuándo un abono es válido (HU10, HU11, HU13, HU14, RN01, RN04, RN05, RN07,
+RN08).
 
 Momentos (docs/CONTEXTO.md, "Cuándo nace la deuda"):
 - Contado, cualquier valor: nunca.
@@ -8,7 +9,10 @@ Momentos (docs/CONTEXTO.md, "Cuándo nace la deuda"):
 """
 
 from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime
 
+from backend.reglas.constantes import MEDIOS_PAGO
 from backend.reglas.pedido import requiere_cuota_inicial
 
 ESTADO_ENTREGADO = "entregado"
@@ -68,3 +72,96 @@ def situacion_estado_cuenta(cantidad_deudas: int, saldo_total: int) -> str:
     if saldo_total == 0:
         return AL_DIA
     return CON_SALDO
+
+
+# --- HU14 · Abonos (RN04, RN05) ---------------------------------------------------------------
+
+MEDIO_EFECTIVO = "efectivo"
+ABONO_NO_POSITIVO = "El abono debe ser mayor a $0."
+FALTA_COMPROBANTE = "Escribe el número de comprobante de la transferencia."
+MEDIO_NO_VALIDO = "El medio de pago debe ser efectivo o transferencia (Bancolombia o Nequi)."
+
+
+def _pesos(valor: int) -> str:
+    return f"$ {valor:,}".replace(",", ".")
+
+
+def abono_mayor_que_saldo(saldo: int) -> str:
+    return f"El abono no puede ser mayor que el saldo pendiente ({_pesos(saldo)})."
+
+
+def validar_abono(valor: int, saldo: int) -> str | None:
+    """RN05 (HU14 E4): válido si 0 < abono <= saldo. Devuelve el motivo del rechazo o None."""
+    if valor <= 0:
+        return ABONO_NO_POSITIVO
+    if valor > saldo:
+        return abono_mayor_que_saldo(saldo)
+    return None
+
+
+def saldo_tras_abono(saldo: int, valor: int) -> int:
+    """RN05 (HU14 E1): saldo nuevo = saldo anterior − abono."""
+    return saldo - valor
+
+
+def medio_valido(medio: str) -> bool:
+    """RN04 (HU14 E2): efectivo o transferencia Bancolombia o Nequi."""
+    return medio in MEDIOS_PAGO
+
+
+def requiere_comprobante(medio: str) -> bool:
+    """RN04: toda transferencia exige el número de comprobante."""
+    return medio != MEDIO_EFECTIVO
+
+
+def deuda_saldada(saldo: int) -> bool:
+    """HU14 E3: con saldo $0 se inicia el cierre automático de la deuda (HU16, RN08)."""
+    return saldo == 0
+
+
+# --- HU15 · Movimientos del estado de cuenta (RN07) ----------------------------------------
+#
+# El estado de cuenta se arma en cada consulta con todo lo que movió el saldo del cliente:
+# cada compra a crédito (cargo), la cuota inicial pagada y cada abono. Nadie lo edita a mano:
+# una deuda nueva (HU10) o un abono (HU14) aparecen solos la próxima vez que se consulta.
+
+MOVIMIENTO_COMPRA = "compra"
+MOVIMIENTO_CUOTA_INICIAL = "cuota_inicial"
+MOVIMIENTO_ABONO = "abono"
+
+# Si dos movimientos tienen la misma fecha, primero la compra, luego su cuota, luego abonos.
+_ORDEN_MOVIMIENTO = {MOVIMIENTO_COMPRA: 0, MOVIMIENTO_CUOTA_INICIAL: 1, MOVIMIENTO_ABONO: 2}
+
+
+@dataclass(frozen=True)
+class Movimiento:
+    """Algo que movió el saldo del cliente. `valor` siempre positivo: la compra lo suma y la
+    cuota inicial y los abonos lo restan. `fecha` es comparable (todas con zona horaria)."""
+
+    fecha: datetime
+    tipo: str
+    pedido_id: int
+    deuda_id: int
+    valor: int
+    medio: str | None = None
+    id: int = 0
+
+
+def es_cargo(tipo: str) -> bool:
+    """La compra es un cargo (sube el saldo); la cuota inicial y los abonos lo bajan."""
+    return tipo == MOVIMIENTO_COMPRA
+
+
+def movimientos_con_saldo(movimientos: Iterable[Movimiento]) -> list[tuple[Movimiento, int]]:
+    """HU15 E1 a E3: todos los movimientos ordenados por fecha (el más antiguo primero), cada
+    uno con el saldo del cliente justo después de él. El último saldo es el saldo total."""
+    ordenados = sorted(
+        movimientos,
+        key=lambda m: (m.fecha, _ORDEN_MOVIMIENTO[m.tipo], m.pedido_id, m.id),
+    )
+    saldo = 0
+    resultado: list[tuple[Movimiento, int]] = []
+    for movimiento in ordenados:
+        saldo += movimiento.valor if es_cargo(movimiento.tipo) else -movimiento.valor
+        resultado.append((movimiento, saldo))
+    return resultado

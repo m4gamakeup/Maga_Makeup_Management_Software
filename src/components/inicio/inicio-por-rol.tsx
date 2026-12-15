@@ -9,6 +9,7 @@ import {
   CircleCheck,
   Clock,
   HandCoins,
+  PackageSearch,
   PackageX,
   RotateCw,
   ShoppingCart,
@@ -16,8 +17,13 @@ import {
   type LucideProps,
 } from "lucide-react";
 
-import { api, type Inicio, type Role } from "@/lib/api";
-import { formatearPesos, formatearTelefono } from "@/lib/formato";
+import { api, type Inicio, type PedidoPorEntregar, type Role } from "@/lib/api";
+import {
+  formatearFechaCorta,
+  formatearFechaHora,
+  formatearPesos,
+  formatearTelefono,
+} from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
 import { ApiStatus } from "../api-status";
@@ -68,8 +74,24 @@ function pendientesDe(rol: Role, d: Inicio): Pendiente[] {
     clave: "compra",
     cuantos: d.requieren_compra,
     texto: (n) => `${plural(n, "pedido necesita", "pedidos necesitan")} compra al proveedor`,
-    ruta: "/pedidos?filtro=requiere_compra",
+    ruta: "/pedidos?filtro=compra_por_autorizar",
     Icono: ShoppingCart,
+  };
+  // HU05: autorizados con productos sin proveedor; esa compra se registra a mano en Compras.
+  const sinProveedor: Pendiente = {
+    clave: "sin-proveedor",
+    cuantos: d.autorizados_sin_proveedor ?? 0,
+    texto: (n) =>
+      `${plural(n, "pedido autorizado tiene", "pedidos autorizados tienen")} productos sin proveedor`,
+    ruta: "/pedidos?filtro=sin_proveedor",
+    Icono: PackageSearch,
+  };
+  const despachar: Pendiente = {
+    clave: "despachar",
+    cuantos: d.listos_para_despachar,
+    texto: (n) => `${plural(n, "pedido listo", "pedidos listos")} para despachar`,
+    ruta: "/pedidos?filtro=listo_para_despachar",
+    Icono: Truck,
   };
   const porRecibir: Pendiente = {
     clave: "compras-por-recibir",
@@ -88,13 +110,13 @@ function pendientesDe(rol: Role, d: Inicio): Pendiente[] {
   const antiguas: Pendiente = {
     clave: "antiguas",
     cuantos: d.deudas_antiguas,
-    texto: (n) => `${plural(n, "deuda abierta", "deudas abiertas")} hace más de 30 días`,
+    texto: (n) => `${plural(n, "deuda", "deudas")} sin abonar hace más de 30 días`,
     ruta: "/cartera",
     Icono: Clock,
   };
   const orden =
     rol === "duena"
-      ? [cuotaPorFijar, cuota, contado, compra, porRecibir, agotados]
+      ? [despachar, cuotaPorFijar, cuota, contado, compra, sinProveedor, porRecibir, agotados]
       : [antiguas, agotados];
   return orden.filter((p) => p.cuantos > 0);
 }
@@ -303,9 +325,41 @@ function Vacio({ children }: { children: ReactNode }) {
   return <p className="px-5 pb-5 pt-3 text-sm text-muted-foreground">{children}</p>;
 }
 
+/** Lista corta de pedidos por entregar (HU08): cliente, entrega acordada y repartidor. */
+function PorEntregar({ pedidos, vacio }: { pedidos: PedidoPorEntregar[]; vacio: string }) {
+  if (pedidos.length === 0) return <Vacio>{vacio}</Vacio>;
+  return (
+    <ul className="mt-3 divide-y divide-border-soft border-t border-border-soft">
+      {pedidos.map((p) => (
+        <li key={p.id} className="flex items-start justify-between gap-3 px-5 py-3 text-sm">
+          <span className="min-w-0">
+            <span className="block break-words font-medium">{p.cliente.nombre}</span>
+            <span className="block text-xs text-muted-foreground">
+              Pedido <span className="tabular-nums">#{p.id}</span>
+              {p.repartidor_nombre && ` · ${p.repartidor_nombre}`}
+            </span>
+          </span>
+          <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+            {p.fecha_entrega_acordada ? formatearFechaHora(p.fecha_entrega_acordada) : "Sin fecha"}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function SeccionesDuena({ d }: { d: Inicio }) {
   return (
     <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
+      <Tarjeta titulo="En camino" enlace={{ ruta: "/pedidos?filtro=despachado", texto: "Ver pedidos" }}>
+        <PorEntregar pedidos={d.en_camino} vacio="Ningún pedido va en camino." />
+      </Tarjeta>
+      <Tarjeta
+        titulo="Listos para recoger"
+        enlace={{ ruta: "/pedidos?filtro=listo_para_recoger", texto: "Ver pedidos" }}
+      >
+        <PorEntregar pedidos={d.listos_para_recoger} vacio="Ningún pedido espera en la bodega." />
+      </Tarjeta>
       <Tarjeta titulo="Productos agotados" enlace={{ ruta: "/inventario?filtro=agotados", texto: "Ver inventario" }}>
         {d.agotados.length === 0 ? (
           <Vacio>Ningún producto activo está agotado.</Vacio>
@@ -353,6 +407,13 @@ function SeccionesDuena({ d }: { d: Inicio }) {
 function SeccionesContador({ d }: { d: Inicio }) {
   return (
     <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
+      <div className="lg:col-span-2">
+        <Indicador
+          titulo="Abonos de esta quincena"
+          valor={formatearPesos(d.abonos_quincena)}
+          detalle={`${d.abonos_quincena_cantidad} ${plural(d.abonos_quincena_cantidad, "abono", "abonos")} desde el ${formatearFechaCorta(d.quincena_desde)}`}
+        />
+      </div>
       <Tarjeta titulo="Clientes con más saldo" enlace={{ ruta: "/cartera", texto: "Ver lista de deudores" }}>
         {d.mayor_saldo.length === 0 ? (
           <Vacio>Nadie debe nada: todas las deudas están cerradas.</Vacio>
@@ -379,9 +440,9 @@ function SeccionesContador({ d }: { d: Inicio }) {
         )}
       </Tarjeta>
 
-      <Tarjeta titulo="Deudas de más de 30 días" enlace={{ ruta: "/cartera?vista=deudas", texto: "Ver deudas abiertas" }}>
+      <Tarjeta titulo="Sin abonar hace más de 30 días" enlace={{ ruta: "/cartera?vista=deudas", texto: "Ver deudas abiertas" }}>
         {d.deudas_antiguas_lista.length === 0 ? (
-          <Vacio>Ninguna deuda abierta pasa de 30 días.</Vacio>
+          <Vacio>Todas las deudas abiertas recibieron un abono en los últimos 30 días.</Vacio>
         ) : (
           <ul className="mt-3 divide-y divide-border-soft border-t border-border-soft">
             {d.deudas_antiguas_lista.map((deuda) => (
@@ -393,7 +454,8 @@ function SeccionesContador({ d }: { d: Inicio }) {
                   <span className="min-w-0">
                     <span className="block break-words font-medium">{deuda.cliente.nombre}</span>
                     <span className="block text-xs text-muted-foreground">
-                      Pedido <span className="tabular-nums">#{deuda.pedido_id}</span> · hace{" "}
+                      Pedido <span className="tabular-nums">#{deuda.pedido_id}</span> ·{" "}
+                      {deuda.ultimo_abono_en ? "último abono hace " : "sin abonos hace "}
                       <span className="tabular-nums">{deuda.dias}</span> días
                     </span>
                   </span>

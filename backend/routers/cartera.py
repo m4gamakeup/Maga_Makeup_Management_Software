@@ -1,5 +1,5 @@
-"""Cartera (HU10, HU11, HU13): deudas, estado de cuenta y lista de deudores. Los tres roles
-tienen acceso (docs/arquitectura.md, Permisos).
+"""Cartera (HU10, HU11, HU13, HU14): deudas, estado de cuenta, lista de deudores y abonos. Los
+tres roles tienen acceso (docs/arquitectura.md, Permisos; abonos: tema abierto 5).
 
 La deuda no se crea desde un endpoint: la genera el servicio al cambiar el estado del pedido
 (`backend.servicios.cartera.al_cambiar_estado`).
@@ -7,19 +7,23 @@ La deuda no se crea desde un endpoint: la genera el servicio al cambiar el estad
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from backend.auth import current_user
 from backend.db import get_session
 from backend.reglas.cartera import SIN_MOVIMIENTOS
+from backend.schemas.auth import CurrentUser
 from backend.schemas.cartera import (
+    AbonoNuevo,
+    AbonoRegistrado,
     DeudaEnLista,
     DeudasCliente,
     Deudor,
     EstadoCuenta,
     EstadoDeuda,
 )
+from backend.servicios import abonos as servicio_abonos
 from backend.servicios import cartera as servicio
 from backend.servicios.errores import Conflicto
 from backend.servicios.estado_cuenta_pdf import generar_pdf, nombre_archivo
@@ -82,3 +86,19 @@ def estado_de_cuenta_pdf(
             "Cache-Control": "no-store",
         },
     )
+
+
+@router.post(
+    "/deudas/{deuda_id}/abonos",
+    response_model=AbonoRegistrado,
+    status_code=status.HTTP_201_CREATED,
+)
+def registrar_abono(
+    deuda_id: int,
+    datos: AbonoNuevo,
+    session: Annotated[Session, Depends(get_session)],
+    usuario: Annotated[CurrentUser, Depends(current_user)],
+) -> AbonoRegistrado:
+    """Registra un abono a la deuda (HU14). 422 con el motivo si es $0, negativo, mayor que el
+    saldo o le falta el comprobante; 409 si la deuda está cerrada; 404 si no existe."""
+    return servicio_abonos.registrar_abono(session, deuda_id, datos, usuario.document)

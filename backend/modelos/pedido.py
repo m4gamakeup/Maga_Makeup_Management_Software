@@ -33,6 +33,12 @@ class Pedido(Base):
     direccion_entrega: Mapped[str | None] = mapped_column(String)
     fecha_entrega_acordada: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     costo_envio: Mapped[int | None] = mapped_column(BigInteger)
+    # HU08: repartidor escrito en el pedido, despacho y entrega.
+    repartidor_nombre: Mapped[str | None] = mapped_column(String)
+    repartidor_telefono: Mapped[str | None] = mapped_column(String)
+    despachado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    despachado_por: Mapped[int | None] = mapped_column(IntId, ForeignKey("users.id"))
+    entregado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creado_por: Mapped[int | None] = mapped_column(IntId, ForeignKey("users.id"))
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

@@ -14,8 +14,14 @@ from sqlalchemy.orm import Session
 
 from backend.modelos import Cliente, Deuda, Pedido
 from backend.reglas.cartera import (
+    MOVIMIENTO_ABONO,
+    MOVIMIENTO_COMPRA,
+    MOVIMIENTO_CUOTA_INICIAL,
+    Movimiento,
+    es_cargo,
     es_deudor,
     genera_deuda,
+    movimientos_con_saldo,
     saldo_cliente,
     saldo_inicial,
     situacion_estado_cuenta,
@@ -23,12 +29,14 @@ from backend.reglas.cartera import (
 )
 from backend.reglas.envio import envio_cargado_al_cliente
 from backend.schemas.cartera import (
+    AbonoSalida,
     CompraEstadoCuenta,
     DeudaEnLista,
     DeudaSalida,
     DeudasCliente,
     Deudor,
     EstadoCuenta,
+    MovimientoEstadoCuenta,
 )
 from backend.schemas.pedidos import ClienteResumen, LineaSalida
 from backend.servicios.errores import NoEncontrado
@@ -54,9 +62,17 @@ def al_cambiar_estado(session: Session, pedido: Pedido, estado_nuevo: str) -> De
     Cambia el estado y, si corresponde, genera la deuda. Devuelve la deuda creada o None.
     """
     pedido.estado = estado_nuevo
-    if not genera_deuda(pedido.modalidad_pago, pedido.total, estado_nuevo):
-        return None
-    return generar_deuda(session, pedido)
+    deuda = (
+        generar_deuda(session, pedido)
+        if genera_deuda(pedido.modalidad_pago, pedido.total, estado_nuevo)
+        else None
+    )
+    # HU05 E2: un crédito desde $100.000 que requiere compra se autoriza al abonar la cuota
+    # (después de crear su deuda). Si no corresponde, no hace nada.
+    from backend.servicios.autorizacion import autorizar_si_corresponde  # evita ciclo
+
+    autorizar_si_corresponde(session, pedido)
+    return deuda
 
 
 def generar_deuda(session: Session, pedido: Pedido) -> Deuda | None:
@@ -163,14 +179,20 @@ def deudas_de_cliente(session: Session, cliente_id: int) -> DeudasCliente:
 def estado_de_cuenta(
     session: Session, cliente_id: int, ahora: datetime | None = None
 ) -> EstadoCuenta:
-    """Estado de cuenta del cliente (HU11, RN07): cada compra a crédito con su valor, la cuota
-    inicial, los abonos y su saldo, ordenadas por fecha de compra, y el saldo total pendiente.
+    """Estado de cuenta del cliente (HU11, HU15, RN07): cada compra a crédito con su valor, la
+    cuota inicial, los abonos y su saldo, ordenadas por fecha de compra; todos los movimientos
+    ordenados por fecha con el saldo después de cada uno, y el saldo total pendiente. Se arma
+    en cada consulta, así que una deuda o un abono nuevos aparecen solos (HU15).
 
-    Los abonos van vacíos hasta que HU14 cree la tabla `abonos`: ese día basta con llenar
-    `abonos` en `_compra` y el resto (pantalla, PDF) ya los muestra.
+    Cada compra trae sus abonos (HU14), del más antiguo al más reciente.
     """
+    from backend.servicios.abonos import abonos_por_deuda  # evita importación circular
+
     cliente, deudas = _cliente_y_deudas(session, cliente_id)
-    compras = sorted((_compra(d) for d in deudas), key=lambda c: _en_utc(c.fecha_compra))
+    abonos = abonos_por_deuda(session, (d.id for d in deudas))
+    compras = sorted(
+        (_compra(d, abonos[d.id]) for d in deudas), key=lambda c: _en_utc(c.fecha_compra)
+    )
     saldo_total = _saldo_total(deudas)
     return EstadoCuenta(
         cliente=_cliente(cliente),
@@ -178,7 +200,67 @@ def estado_de_cuenta(
         situacion=situacion_estado_cuenta(len(deudas), saldo_total),  # type: ignore[arg-type]
         saldo_total=saldo_total,
         compras=compras,
+        movimientos=_movimientos(compras, {d.id: d for d in deudas}),
     )
+
+
+def _movimientos(
+    compras: list[CompraEstadoCuenta], deudas: dict[int, Deuda]
+) -> list[MovimientoEstadoCuenta]:
+    """HU15: cada compra (cargo), su cuota inicial y sus abonos, ordenados por fecha con el
+    saldo después de cada uno (`movimientos_con_saldo`, RN07).
+
+    La cuota inicial se fecha cuando nació la deuda, que es justo cuando se registró su pago
+    (HU04, HU10); nunca antes de la compra.
+    """
+    todos: list[Movimiento] = []
+    for compra in compras:
+        fecha_compra = _en_utc(compra.fecha_compra)
+        todos.append(
+            Movimiento(
+                fecha_compra,
+                MOVIMIENTO_COMPRA,
+                compra.pedido_id,
+                compra.deuda_id,
+                compra.valor_compra,
+            )
+        )
+        if compra.cuota_inicial:
+            fecha_cuota = max(_en_utc(deudas[compra.deuda_id].creada_en), fecha_compra)
+            todos.append(
+                Movimiento(
+                    fecha_cuota,
+                    MOVIMIENTO_CUOTA_INICIAL,
+                    compra.pedido_id,
+                    compra.deuda_id,
+                    compra.cuota_inicial,
+                )
+            )
+        for abono in compra.abonos:
+            todos.append(
+                Movimiento(
+                    _en_utc(abono.fecha),
+                    MOVIMIENTO_ABONO,
+                    compra.pedido_id,
+                    compra.deuda_id,
+                    abono.valor,
+                    medio=abono.medio,
+                    id=abono.id,
+                )
+            )
+    return [
+        MovimientoEstadoCuenta(
+            fecha=m.fecha,
+            tipo=m.tipo,  # type: ignore[arg-type]
+            pedido_id=m.pedido_id,
+            deuda_id=m.deuda_id,
+            cargo=m.valor if es_cargo(m.tipo) else 0,
+            abono=0 if es_cargo(m.tipo) else m.valor,
+            saldo=saldo,
+            medio=m.medio,
+        )
+        for m, saldo in movimientos_con_saldo(todos)
+    ]
 
 
 def _en_utc(fecha: datetime) -> datetime:
@@ -186,7 +268,7 @@ def _en_utc(fecha: datetime) -> datetime:
     return fecha if fecha.tzinfo else fecha.replace(tzinfo=UTC)
 
 
-def _compra(deuda: Deuda) -> CompraEstadoCuenta:
+def _compra(deuda: Deuda, abonos: list[AbonoSalida]) -> CompraEstadoCuenta:
     pedido = deuda.pedido
     return CompraEstadoCuenta(
         deuda_id=deuda.id,
@@ -197,7 +279,7 @@ def _compra(deuda: Deuda) -> CompraEstadoCuenta:
         costo_envio=deuda.costo_envio,
         valor_compra=valor_compra(deuda.valor_total, deuda.costo_envio),
         cuota_inicial=deuda.cuota_inicial,
-        abonos=[],
+        abonos=abonos,
         saldo=deuda.saldo,
         estado=deuda.estado,  # type: ignore[arg-type]
     )

@@ -1,6 +1,6 @@
 """Reglas del Inicio por rol: qué pide atención en el panel de la Dueña y del Contador."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 from backend.reglas.inicio import (
     compra_por_recibir,
@@ -9,6 +9,7 @@ from backend.reglas.inicio import (
     deuda_antigua,
     dias_desde,
     esperando_cuota_inicial,
+    inicio_de_quincena,
     necesita_compra,
     pedido_en_curso,
 )
@@ -63,3 +64,24 @@ def test_inicio_dias_desde_acepta_fechas_sin_zona_y_no_da_negativos() -> None:
     sin_zona = (AHORA - timedelta(days=3)).replace(tzinfo=None)
     assert dias_desde(sin_zona, AHORA) == 3
     assert dias_desde(AHORA + timedelta(days=1), AHORA) == 0
+
+
+def test_hu14_sin_abonar_se_mide_desde_el_ultimo_abono() -> None:
+    creada = AHORA - timedelta(days=90)
+    assert deuda_antigua(creada, AHORA)
+    assert not deuda_antigua(creada, AHORA, ultimo_abono_en=AHORA - timedelta(days=30))
+    assert deuda_antigua(creada, AHORA, ultimo_abono_en=AHORA - timedelta(days=31))
+
+
+def test_hu14_quincena_va_del_1_al_15_y_del_16_a_fin_de_mes_en_hora_de_colombia() -> None:
+    cot = timezone(timedelta(hours=-5))
+    assert inicio_de_quincena(datetime(2026, 12, 14, 20, 0, tzinfo=cot)) == datetime(
+        2026, 12, 1, tzinfo=cot
+    )
+    assert inicio_de_quincena(datetime(2026, 12, 16, 0, 5, tzinfo=cot)) == datetime(
+        2026, 12, 16, tzinfo=cot
+    )
+    # 16 dic 2:00 a. m. UTC todavía es 15 dic en Colombia: primera quincena.
+    assert inicio_de_quincena(datetime(2026, 12, 16, 2, 0, tzinfo=UTC)) == datetime(
+        2026, 12, 1, tzinfo=cot
+    )

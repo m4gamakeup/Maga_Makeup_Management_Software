@@ -170,12 +170,12 @@ Seguimiento del estado de cada HU: tablero **PRODUCT BACKLOG** en Notion (Defini
 
 1. **Envío y deuda**: decidido por Sergio en HU10 (30 nov 2026). Con 2 o más unidades la Dueña asume el envío; con menos, se carga al pedido y, si es a crédito, a la deuda. No cuenta para el umbral de $100.000. Ver RN03.
 2. **Devoluciones (RN02)**: el modelo verbal las incluye, pero **ninguna de las 16 HU** las cubre (entrega fallida, producto rechazado, costo de envío, reingreso a inventario). Hay que decidir si entran como HU nueva o quedan fuera de este semestre.
-3. **Abono con varias deudas abiertas**: ¿el cliente abona a una deuda concreta o a su saldo total? Propuesta: el abono se registra contra una deuda y la interfaz sugiere la más antigua.
+3. **Abono con varias deudas abiertas**: decidido en HU14 (Magdiel, 14 dic 2026). El abono se registra contra **una deuda** y la interfaz sugiere la más antigua; no puede superar el saldo de esa deuda.
 4. **Notificaciones de pedido por WhatsApp**: se decidió usar la Cloud API de Meta para estados de cuenta **y** notificaciones de cambios de pedido ([ADR 0002](decisiones/0002-whatsapp-cloud-api.md)), pero las notificaciones no tienen HU. Falta decidir si entran como HU nueva en el sprint 3.
 5. **Quién registra abonos**: el backlog dice Contador; el modelo verbal dice Dueña. Se decidió que **ambos roles** pueden registrarlos.
 6. **"Local" del cliente (HU13)**: decidido en HU01 (boriss, 29 nov 2026). El cliente tiene dirección de trabajo (obligatoria, con el centro comercial), dirección de residencia (obligatoria) y número de local (opcional).
 7. **Registro de productos**: ninguna HU lo cubría. Se agregó a HU01 con los escenarios E5 y E6 (29 nov 2026); falta que el Product Owner lo confirme.
-8. **Existencias comprometidas (HU02)**: al guardar un pedido no se apartan unidades (decisión de Sergio, 2 dic 2026), así que dos pedidos pueden contar con las mismas unidades y ambos salir *Disponible*. Revisarlo en HU05 (autorizar compra) y HU08 (despacho, que es donde baja la existencia).
+8. **Existencias comprometidas (HU02)**: al guardar un pedido no se apartan unidades (decisión de Sergio, 2 dic 2026), así que dos pedidos pueden contar con las mismas unidades y ambos salir *Disponible*. En HU05 (Magdiel, 14 dic 2026) se compra lo que faltaba **al guardar** el pedido. **HU08** (Magdiel, 14 dic 2026) descuenta las unidades al despachar o marcar *Listo para recoger*, revisando la existencia de ese momento con los productos bloqueados: el segundo pedido no sale si ya no alcanza.
 
 ## 10. El equipo
 

@@ -1,13 +1,16 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from backend.reglas.constantes import MODALIDADES_ENTREGA, MODALIDADES_PAGO
+from backend.reglas.pago import medio_valido
+from backend.reglas.pedido import cuota_inicial_valida
 from backend.schemas.validacion import entero_obligatorio, error, texto_opcional
 
 ModalidadPago = Literal["contado", "credito"]
 ModalidadEntrega = Literal["domicilio", "bodega"]
+MedioPago = Literal["efectivo", "transferencia_bancolombia", "transferencia_nequi"]
 
 MENSAJES = {
     "cliente_id": "Selecciona un cliente.",
@@ -16,7 +19,25 @@ MENSAJES = {
     "cantidad": "La cantidad debe ser mayor a 0.",
     "modalidad_pago": "Elige la modalidad de pago: contado o crédito.",
     "modalidad_entrega": "Elige domicilio o recoger en bodega.",
+    # HU04
+    "cuota_inicial": "La cuota inicial debe estar entre $10.000 y $100.000",
+    "cuota_inicial_falta": "Escribe el valor de la cuota inicial.",
+    "valor": "Escribe el valor del pago.",
+    "fecha": "Escribe la fecha del pago.",
+    "medio": "Elige el medio de pago: efectivo, Bancolombia o Nequi.",
 }
+
+
+def _cuota_inicial(valor: Any, obligatoria: bool) -> int | None:
+    """HU04 E1, E2: entero de $10.000 a $100.000 (RN01). Vacío es válido solo al registrar."""
+    if valor in (None, "") and not obligatoria:
+        return None
+    cuota = entero_obligatorio(
+        valor, "cuota_inicial", MENSAJES["cuota_inicial_falta"], MENSAJES["cuota_inicial"]
+    )
+    if not cuota_inicial_valida(cuota):
+        raise error("cuota_inicial", MENSAJES["cuota_inicial"])
+    return cuota
 
 
 def _id_obligatorio(valor: Any, campo: str) -> int:
@@ -56,6 +77,8 @@ class PedidoNuevo(BaseModel):
     modalidad_entrega: ModalidadEntrega | None = None
     direccion_entrega: str | None = None
     fecha_entrega_acordada: datetime | None = None
+    # HU04 E1: la cuota se puede fijar al registrar (solo crédito desde $100.000) o después.
+    cuota_inicial: int | None = None
 
     @field_validator("cliente_id", mode="before")
     @classmethod
@@ -88,6 +111,61 @@ class PedidoNuevo(BaseModel):
     @field_validator("direccion_entrega", mode="before")
     @classmethod
     def check_direccion(cls, valor: Any) -> str | None:
+        return texto_opcional(valor)
+
+    @field_validator("cuota_inicial", mode="before")
+    @classmethod
+    def check_cuota_inicial(cls, valor: Any) -> int | None:
+        return _cuota_inicial(valor, obligatoria=False)
+
+
+class CuotaInicialNueva(BaseModel):
+    """HU04 E1, E2: fijar (o corregir antes de pagarla) la cuota inicial de un pedido."""
+
+    cuota_inicial: int = Field(None, validate_default=True)
+
+    @field_validator("cuota_inicial", mode="before")
+    @classmethod
+    def check_cuota_inicial(cls, valor: Any) -> int:
+        return _cuota_inicial(valor, obligatoria=True)  # type: ignore[return-value]
+
+
+class PagoCuotaNuevo(BaseModel):
+    """HU04 E3 a E5: pago de la cuota inicial, único y por su valor completo.
+
+    Que el valor sea el de la cuota, que la fecha no sea futura y que la transferencia traiga
+    comprobante lo revisa el servicio con `backend/reglas/pago.py`.
+    """
+
+    valor: int = Field(None, validate_default=True)
+    fecha: date = Field(None, validate_default=True)
+    medio: MedioPago = Field(None, validate_default=True)
+    comprobante: str | None = None
+
+    @field_validator("valor", mode="before")
+    @classmethod
+    def check_valor(cls, valor: Any) -> int:
+        return entero_obligatorio(
+            valor, "valor", MENSAJES["valor"], "El valor del pago debe ser un número entero."
+        )
+
+    @field_validator("fecha", mode="before")
+    @classmethod
+    def check_fecha(cls, valor: Any) -> Any:
+        if valor in (None, ""):
+            raise error("fecha", MENSAJES["fecha"])
+        return valor
+
+    @field_validator("medio", mode="before")
+    @classmethod
+    def check_medio(cls, valor: Any) -> str:
+        if not isinstance(valor, str) or not medio_valido(valor):
+            raise error("medio", MENSAJES["medio"])
+        return valor
+
+    @field_validator("comprobante", mode="before")
+    @classmethod
+    def check_comprobante(cls, valor: Any) -> str | None:
         return texto_opcional(valor)
 
 
@@ -170,11 +248,39 @@ class PedidoSalida(BaseModel):
     total: int
     requiere_cuota_inicial: bool
     requiere_compra: bool
+    # HU05: por qué la compra no se ha autorizado (E3) o qué falta comprar a mano (sin proveedor).
+    aviso_compra: str | None = None
     modalidad_entrega: ModalidadEntrega | None
     direccion_entrega: str | None
     fecha_entrega_acordada: datetime | None
     creado_en: datetime
     lineas: list[LineaSalida]
+    cuota_inicial: int | None = None  # HU04: null mientras no se fije
+    # HU08: envío, repartidor, despacho y entrega.
+    costo_envio: int | None = None
+    repartidor_nombre: str | None = None
+    repartidor_telefono: str | None = None
+    despachado_en: datetime | None = None
+    entregado_en: datetime | None = None
+
+
+class PagoSalida(BaseModel):
+    id: int
+    pedido_id: int
+    tipo: str
+    valor: int
+    fecha: datetime
+    medio: MedioPago
+    comprobante: str | None
+
+
+class PagoCuotaSalida(BaseModel):
+    """Respuesta al pagar la cuota (HU04 E3): el pedido en Cuota Inicial Abonada, el pago y el
+    saldo con el que nació su deuda (HU10). `saldo_deuda` es 0 si la cuota cubrió todo."""
+
+    pedido: PedidoSalida
+    pago: PagoSalida
+    saldo_deuda: int
 
 
 class PedidoEnLista(BaseModel):
@@ -185,5 +291,10 @@ class PedidoEnLista(BaseModel):
     estado_pago: str | None
     total: int
     requiere_compra: bool
+    aviso_compra: str | None = None  # HU05, igual que en PedidoSalida
+    # HU05: autorizado con productos sin proveedor; la Dueña registra esa compra a mano (HU07).
+    compra_sin_proveedor: bool = False
     cantidad_productos: int
     creado_en: datetime
+    cuota_inicial: int | None = None  # HU04: null mientras no se fije
+    listo_para_despachar: bool = False  # HU08: cumple pago, existencias y condiciones

@@ -91,3 +91,12 @@ def test_hu01_e5_reconoce_tipos_de_imagen():
     assert tipo_real_de_imagen(b"\x89PNG\r\n\x1a\nrest") == "image/png"
     assert tipo_real_de_imagen(b"RIFF\x00\x00\x00\x00WEBPrest") == "image/webp"
     assert tipo_real_de_imagen(b"GIF89a") is None
+
+
+def test_hu04_e1_cuota_se_fija_solo_antes_de_pagarla():
+    from backend.reglas.pedido import puede_fijar_cuota
+
+    assert puede_fijar_cuota("cuota_inicial_por_fijar")
+    assert puede_fijar_cuota("esperando_cuota_inicial")
+    assert not puede_fijar_cuota("cuota_inicial_abonada")
+    assert not puede_fijar_cuota("registrado")

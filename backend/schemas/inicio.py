@@ -20,12 +20,26 @@ class ClienteConSaldo(BaseModel):
 
 
 class DeudaAntigua(BaseModel):
+    """Deuda abierta sin abonar hace más de 30 días. `dias` cuenta desde el último abono o,
+    sin abonos, desde la creación (HU14)."""
+
     id: int
     cliente: ClienteResumen
     pedido_id: int
     saldo: int
     creada_en: datetime
+    ultimo_abono_en: datetime | None = None
     dias: int
+
+
+class PedidoPorEntregar(BaseModel):
+    """Un pedido en camino o listo para recoger (HU08), para las listas cortas de la Dueña."""
+
+    id: int
+    cliente: ClienteResumen
+    estado: str
+    fecha_entrega_acordada: datetime | None
+    repartidor_nombre: str | None
 
 
 class Inicio(BaseModel):
@@ -41,10 +55,20 @@ class Inicio(BaseModel):
     esperando_cuota_inicial: int
     contado_sin_pagar: int
     requieren_compra: int
+    # HU05: pedidos autorizados con productos que no tienen proveedor (compra a mano en HU07).
+    autorizados_sin_proveedor: int = 0
     # HU07: compras al proveedor que aún no llegan a la bodega.
     compras_por_recibir: int
     agotados: list[ProductoAgotado]
+    # Dueña: despacho y entrega (HU08).
+    listos_para_despachar: int
+    en_camino: list[PedidoPorEntregar]
+    listos_para_recoger: list[PedidoPorEntregar]
     # Contador: cartera.
     mayor_saldo: list[ClienteConSaldo]
     deudas_antiguas: int
     deudas_antiguas_lista: list[DeudaAntigua]
+    # Contador: abonos de la quincena en curso (HU14).
+    abonos_quincena: int
+    abonos_quincena_cantidad: int
+    quincena_desde: datetime
