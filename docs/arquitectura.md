@@ -280,13 +280,14 @@ API (sin endpoints nuevos):
 ### Enviar estado de cuenta por WhatsApp (HU12)
 
 - Todo lo que habla con Meta está en `backend/whatsapp/` (ADR 0002): `cliente.py` (sube el PDF como media y envía la plantilla), `plantillas.py` (texto de cada plantilla, una sola fuente para enviar, mostrar y crear en Meta) y `webhook.py`.
-- **Modo de prueba**: sin `WHATSAPP_ACCESS_TOKEN` o `WHATSAPP_PHONE_NUMBER_ID`, o con `WHATSAPP_TEST_MODE=true`, no se llama a Meta: el envío se guarda con `simulado = true` y al cliente no le llega nada. Así funciona hoy, mientras Meta no está lista (decisión de Sergio, 15 dic 2026).
+- **Modo de prueba**: sin token o sin ID del número (ni en Configuración ni en el entorno), con el interruptor de Configuración o con `WHATSAPP_TEST_MODE=true`, no se llama a Meta: el envío se guarda con `simulado = true` y al cliente no le llega nada. Así funciona hoy, mientras Meta no está lista (decisión de Sergio, 15 dic 2026).
 - `POST /api/envios/quincena` (E1, E4): un envío por cliente con saldo > 0 que acepta WhatsApp. Los que no aceptan WhatsApp se saltan y se informan (`omitidos`); los que ya lo recibieron desde el día de cobro también, así que repetir el envío solo reintenta los fallidos. Un fallo de Meta queda como `failed` con su motivo y no detiene a los demás.
 - `POST /api/clientes/{id}/envio-estado-de-cuenta` (E2): solo a ese cliente. 409 si no tiene saldo o no acepta WhatsApp.
 - E3: `GET /api/clientes/{id}/estado-de-cuenta` trae `ultimo_envio` y `GET /api/clientes/lista` trae `ultimo_envio_estado_cuenta`. Los fallidos no cuentan como envío.
 - `GET /api/envios`: día de cobro (RN06: el 15 y el último día del mes), si falta el envío de la quincena, cuántos faltan, quién no acepta WhatsApp e historial (100 últimos).
 - Webhook `GET/POST /api/whatsapp/webhook`: el POST solo se procesa con firma `X-Hub-Signature-256` válida; sin `WHATSAPP_APP_SECRET` se rechaza todo. Un estado nunca retrocede (leído no vuelve a entregado).
-- Configuración (solo Administrador, `require_role()`): `GET /api/whatsapp/estado` (sin secretos, solo si están configurados), `POST /api/whatsapp/probar` y `GET /api/whatsapp/plantillas`.
+- Configuración (solo Administrador, `require_role()`): `GET /api/whatsapp/estado` (sin secretos, solo si están configurados y de dónde salen), `PUT /api/whatsapp/configuracion` (guarda la conexión; secretos en blanco = conservar), `DELETE /api/whatsapp/configuracion/{campo}` (quita un secreto), `POST /api/whatsapp/probar` y `GET /api/whatsapp/plantillas`.
+- Tabla `config_whatsapp` (una fila, `id = 1`): IDs, versión, `modo_prueba` y el token y los secretos cifrados con Fernet (`WHATSAPP_ENCRYPTION_KEY` o llave derivada de `SESSION_SECRET`). Lo guardado en la app gana sobre las variables de entorno (`backend/whatsapp/credenciales.py`).
 - Plantillas (categoría utilidad, idioma `es`, PDF en el encabezado): `estado_cuenta_quincenal` y `estado_cuenta_actualizado`. Se crean en Meta con `uv run python -m backend.scripts.create_whatsapp_templates --pdf <ejemplo.pdf>` (necesita `WHATSAPP_APP_ID`).
 
 ### Verificar despacho y registrar la entrega (HU08)

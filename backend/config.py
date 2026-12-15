@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     whatsapp_app_secret: str = ""
     whatsapp_verify_token: str = ""
     whatsapp_api_version: str = "v26.0"
+    # Llave Fernet para cifrar en la base el token y los secretos que registra el Administrador.
+    # Si falta, se deriva de SESSION_SECRET (cambiar SESSION_SECRET obliga a escribirlos de nuevo).
+    whatsapp_encryption_key: str = ""
     # Con "true" nunca se llama a Meta aunque haya credenciales (pruebas en un despliegue real).
     whatsapp_test_mode: bool = False
 

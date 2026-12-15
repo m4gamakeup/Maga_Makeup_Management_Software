@@ -181,7 +181,7 @@ Los conteos y saldos los calcula el backend; el frontend solo los ordena según 
 
 ### Configuración (solo Administrador)
 
-Ruta `/configuracion`, con tres pestañas en un control segmentado. **Implementado con HU12** (15 dic 2026): *Cloud API* y *Plantillas*; el estado del sistema sigue en el Inicio del Administrador y el modo de prueba se activa con `WHATSAPP_TEST_MODE` o solo, sin credenciales (no hay interruptor en el panel).
+Ruta `/configuracion`, con tres pestañas en un control segmentado. **Implementado con HU12** (15 dic 2026): *Cloud API* y *Plantillas*; el estado del sistema sigue en el Inicio del Administrador. **Cambio de Sergio (15 dic 2026):** en *Cloud API* el Administrador sí escribe el token, los IDs y los secretos (formulario *Conexión con Meta*, campos de contraseña; un campo en blanco conserva el valor guardado; botón *Quitar*). Se guardan cifrados y nunca se vuelven a mostrar: solo *Guardado en la app* / *Configurado en Vercel* y los últimos 4 caracteres del token. El interruptor *Modo de prueba* también está ahí (`WHATSAPP_TEST_MODE` lo fuerza).
 
 1. **Estado del sistema**
    - Cuatro tarjetas de servicio: API del sistema, base de datos, webhook de WhatsApp y Cloud API de Meta. Cada una con un badge de estado y una línea de detalle ("Último evento hace 3 min", "9 de 1.000 conversaciones hoy").
@@ -189,7 +189,7 @@ Ruta `/configuracion`, con tres pestañas en un control segmentado. **Implementa
    - *Usuarios*: nombre, rol (badge), documento enmascarado (`•••• 4050`) y último acceso. Las cuentas se siguen creando desde el backend; aquí solo se consultan.
 2. **Cloud API**
    - Datos de la conexión: número que envía, ID del número, ID de la cuenta de WhatsApp Business, versión de la Graph API y la ruta del webhook (con botón *Copiar*).
-   - Los secretos (`WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`) **nunca se muestran ni se editan en el panel**: solo un badge *Configurado* / *Falta configurar* y la nota de que se cambian en las variables de entorno de Vercel ([ADR 0002](decisiones/0002-whatsapp-cloud-api.md)).
+   - Los secretos (token, secreto de la app, token de verificación) **se escriben en el panel pero nunca se muestran**: se guardan cifrados y solo se ve si están configurados (cambio del 15 dic 2026, [ADR 0002](decisiones/0002-whatsapp-cloud-api.md)).
    - Botón principal *Probar conexión*, que confirma con un toast o muestra el error de Meta en español.
    - Ajustes de envío: *Modo de prueba* (interruptor; con él activo, aviso de que los clientes no reciben nada), hora del envío quincenal (control segmentado) y uso del número en 24 horas (barra).
 3. **Plantillas**

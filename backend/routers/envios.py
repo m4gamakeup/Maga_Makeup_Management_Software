@@ -1,7 +1,7 @@
 """Envíos WhatsApp (HU12): envío de la quincena, envío a un cliente e historial; y Configuración
 de la Cloud API, solo para el Administrador (ADR 0002, docs/diseno.md)."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from backend.auth import current_user, require_role
 from backend.db import get_session
 from backend.schemas.auth import CurrentUser
 from backend.schemas.envios import (
+    ConfigWhatsAppNueva,
     EnvioSalida,
     EstadoWhatsApp,
     PlantillaSalida,
@@ -18,6 +19,7 @@ from backend.schemas.envios import (
     ResumenEnvios,
 )
 from backend.servicios import envios as servicio
+from backend.whatsapp import credenciales
 from backend.whatsapp.cliente import ClienteWhatsApp, ErrorWhatsApp, get_whatsapp_client
 
 router = APIRouter(tags=["envios"])
@@ -54,8 +56,26 @@ def enviar_a_cliente(
 
 
 @router.get("/whatsapp/estado", response_model=EstadoWhatsApp)
-def estado_whatsapp(session: Sesion, whatsapp: WhatsApp, _: Admin) -> EstadoWhatsApp:
-    return servicio.estado_whatsapp(session, whatsapp)
+def estado_whatsapp(session: Sesion, _: Admin) -> EstadoWhatsApp:
+    return servicio.estado_whatsapp(session)
+
+
+@router.put("/whatsapp/configuracion", response_model=EstadoWhatsApp)
+def guardar_configuracion(
+    datos: ConfigWhatsAppNueva, session: Sesion, usuario: Admin
+) -> EstadoWhatsApp:
+    """El Administrador registra el token, los IDs y los secretos de Meta en la app. Los secretos
+    en blanco conservan el valor guardado; nunca se devuelven."""
+    return servicio.guardar_conexion(session, datos, usuario.document)
+
+
+@router.delete("/whatsapp/configuracion/{campo}", response_model=EstadoWhatsApp)
+def borrar_secreto(
+    campo: Literal["access_token", "app_secret", "verify_token"], session: Sesion, _: Admin
+) -> EstadoWhatsApp:
+    """Quita un secreto guardado en la app (vuelve a usarse el de Vercel, si hay)."""
+    credenciales.borrar_secreto(session, campo)
+    return servicio.estado_whatsapp(session)
 
 
 @router.post("/whatsapp/probar", response_model=PruebaConexion)

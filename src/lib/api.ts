@@ -609,16 +609,40 @@ export type ResumenEnvios = {
 export type EstadoWhatsApp = {
   configurado: boolean;
   modo_prueba: boolean;
+  /** El interruptor guardado en Configuración. */
+  modo_prueba_guardado: boolean;
+  /** WHATSAPP_TEST_MODE en Vercel: fuerza el modo de prueba. */
+  modo_prueba_entorno: boolean;
   phone_number_id: string;
   business_account_id: string;
+  app_id: string;
   api_version: string;
   webhook_ruta: string;
   token_configurado: boolean;
+  /** Últimos 4 caracteres del token, para reconocerlo. */
+  token_final: string;
   app_secret_configurado: boolean;
   verify_token_configurado: boolean;
+  /** De dónde sale cada dato: "app" (Configuración), "entorno" (Vercel) o "" (falta). */
+  origen: Record<string, "app" | "entorno" | "">;
+  actualizado_en: string | null;
   envios_fallidos_15_dias: number;
   ultimo_evento_webhook: string | null;
 };
+
+/** Lo que escribe el Administrador. Los secretos en blanco conservan el valor guardado. */
+export type ConexionWhatsAppNueva = {
+  phone_number_id: string;
+  business_account_id: string;
+  app_id: string;
+  api_version: string;
+  access_token: string;
+  app_secret: string;
+  verify_token: string;
+  modo_prueba: boolean;
+};
+
+export type SecretoWhatsApp = "access_token" | "app_secret" | "verify_token";
 
 export type PlantillaWhatsApp = {
   nombre: string;
@@ -852,6 +876,10 @@ export const api = {
   enviarEstadoCuenta: (clienteId: Id) =>
     postJson<Envio>(`/clientes/${encodeURIComponent(clienteId)}/envio-estado-de-cuenta`, {}),
   estadoWhatsApp: (init?: RequestInit) => request<EstadoWhatsApp>("/whatsapp/estado", init),
+  guardarWhatsApp: (datos: ConexionWhatsAppNueva) =>
+    postJson<EstadoWhatsApp>("/whatsapp/configuracion", datos, "PUT"),
+  borrarSecretoWhatsApp: (campo: SecretoWhatsApp) =>
+    request<EstadoWhatsApp>(`/whatsapp/configuracion/${campo}`, { method: "DELETE" }),
   probarWhatsApp: () => postJson<{ numero: string }>("/whatsapp/probar", {}),
   plantillasWhatsApp: (init?: RequestInit) =>
     request<PlantillaWhatsApp[]>("/whatsapp/plantillas", init),

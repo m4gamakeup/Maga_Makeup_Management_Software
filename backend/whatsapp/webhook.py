@@ -1,7 +1,8 @@
 """Webhook de la WhatsApp Cloud API (ADR 0002): verificación y estados de entrega (HU12 E3).
 
-GET responde el reto de Meta con WHATSAPP_VERIFY_TOKEN. POST solo se procesa si la firma
-X-Hub-Signature-256 coincide con WHATSAPP_APP_SECRET; sin secreto configurado se rechaza todo.
+GET responde el reto de Meta con el token de verificación. POST solo se procesa si la firma
+X-Hub-Signature-256 coincide con el secreto de la app; sin secreto configurado se rechaza todo.
+Ambos salen de Configuración o, si faltan, de WHATSAPP_VERIFY_TOKEN y WHATSAPP_APP_SECRET.
 """
 
 import hashlib
@@ -12,20 +13,21 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
-from backend.config import get_settings
 from backend.db import get_session
 from backend.servicios.envios import registrar_estado_entrega
+from backend.whatsapp import credenciales
 
 router = APIRouter(prefix="/whatsapp", tags=["whatsapp"])
 
 
 @router.get("/webhook")
 def verificar(
+    session: Annotated[Session, Depends(get_session)],
     hub_mode: Annotated[str | None, Query(alias="hub.mode")] = None,
     hub_verify_token: Annotated[str | None, Query(alias="hub.verify_token")] = None,
     hub_challenge: Annotated[str | None, Query(alias="hub.challenge")] = None,
 ) -> Response:
-    token = get_settings().whatsapp_verify_token
+    token = credenciales.cargar(session).verify_token
     if (
         hub_mode == "subscribe"
         and token
@@ -59,7 +61,7 @@ async def recibir(
     x_hub_signature_256: Annotated[str | None, Header()] = None,
 ) -> dict[str, str]:
     cuerpo = await request.body()
-    if not firma_valida(cuerpo, x_hub_signature_256, get_settings().whatsapp_app_secret):
+    if not firma_valida(cuerpo, x_hub_signature_256, credenciales.cargar(session).app_secret):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Firma inválida.")
     try:
         datos: dict[str, Any] = json.loads(cuerpo)

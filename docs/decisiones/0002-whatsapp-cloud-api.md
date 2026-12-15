@@ -50,6 +50,10 @@ backend/whatsapp/
 
 Reglas de redacción: frases cortas, tuteo cordial, datos concretos (número de pedido, valor, fecha), sin emojis de más y sin lenguaje promocional, para que Meta las apruebe como utilidad.
 
+## Conexión desde Configuración (15 dic 2026)
+
+Decisión de Sergio: el Administrador registra en *Configuración* el token, el ID del número, el ID de la cuenta de WhatsApp Business, el ID de la app y los secretos del webhook, sin entrar a Vercel. Se guardan en la tabla `config_whatsapp` (una fila); el token y los secretos van **cifrados con Fernet** (`cryptography`) usando `WHATSAPP_ENCRYPTION_KEY` o, si falta, una llave derivada de `SESSION_SECRET`. La API nunca los devuelve: solo si están, de dónde salen y los últimos 4 caracteres del token. Lo guardado en la app gana; las variables de abajo quedan de respaldo campo por campo (`backend/whatsapp/credenciales.py`).
+
 ## Variables de entorno (solo backend)
 
 | Variable | Qué es |
@@ -60,6 +64,7 @@ Reglas de redacción: frases cortas, tuteo cordial, datos concretos (número de 
 | `WHATSAPP_APP_SECRET` | Para validar la firma del webhook |
 | `WHATSAPP_VERIFY_TOKEN` | Texto acordado para verificar el webhook |
 | `WHATSAPP_API_VERSION` | Versión de la Graph API, fijada en un solo lugar (por defecto `v26.0`) |
+| `WHATSAPP_ENCRYPTION_KEY` | Llave Fernet para cifrar en la base lo que guarda el Administrador (opcional) |
 | `WHATSAPP_TEST_MODE` | `true`: nunca llama a Meta; los envíos se registran como simulados |
 | `WHATSAPP_APP_ID` | Solo para crear las plantillas (sube el PDF de ejemplo) |
 

@@ -26,6 +26,7 @@ from backend.reglas.envios import (
 )
 from backend.schemas.envios import (
     ClienteOmitido,
+    ConfigWhatsAppNueva,
     EnvioSalida,
     EstadoWhatsApp,
     PlantillaSalida,
@@ -43,7 +44,7 @@ from backend.servicios.estado_cuenta_pdf import (
     generar_pdf,
     nombre_archivo,
 )
-from backend.whatsapp import plantillas
+from backend.whatsapp import credenciales, plantillas
 from backend.whatsapp.cliente import ClienteWhatsApp, ErrorWhatsApp
 
 CLIENTE_NO_EXISTE = "El cliente no existe."
@@ -333,21 +334,40 @@ def ultimo_evento_webhook(session: Session) -> datetime | None:
 # --- Configuración (solo Administrador) -------------------------------------------------------
 
 
-def estado_whatsapp(session: Session, whatsapp: ClienteWhatsApp) -> EstadoWhatsApp:
-    settings = get_settings()
+def estado_whatsapp(session: Session) -> EstadoWhatsApp:
+    c = credenciales.cargar(session)
+    f = credenciales.fila(session)
     return EstadoWhatsApp(
-        configurado=whatsapp.configurado,
-        modo_prueba=whatsapp.modo_prueba,
-        phone_number_id=settings.whatsapp_phone_number_id,
-        business_account_id=settings.whatsapp_business_account_id,
-        api_version=whatsapp.api_version,
+        configurado=bool(c.access_token and c.phone_number_id),
+        modo_prueba=c.modo_prueba or not (c.access_token and c.phone_number_id),
+        modo_prueba_guardado=bool(f and f.modo_prueba),
+        modo_prueba_entorno=get_settings().whatsapp_test_mode,
+        phone_number_id=c.phone_number_id,
+        business_account_id=c.business_account_id,
+        app_id=c.app_id,
+        api_version=c.api_version,
         webhook_ruta=WEBHOOK_RUTA,
-        token_configurado=bool(settings.whatsapp_access_token),
-        app_secret_configurado=bool(settings.whatsapp_app_secret),
-        verify_token_configurado=bool(settings.whatsapp_verify_token),
+        token_configurado=bool(c.access_token),
+        token_final=c.token_final,
+        app_secret_configurado=bool(c.app_secret),
+        verify_token_configurado=bool(c.verify_token),
+        origen=c.origen,  # type: ignore[arg-type]
+        actualizado_en=_utc(f.actualizado_en) if f and f.actualizado_en else None,
         envios_fallidos_15_dias=envios_fallidos(session),
         ultimo_evento_webhook=ultimo_evento_webhook(session),
     )
+
+
+def guardar_conexion(
+    session: Session, datos: ConfigWhatsAppNueva, documento_usuario: str
+) -> EstadoWhatsApp:
+    """Configuración: guarda la conexión que escribe el Administrador (secretos cifrados)."""
+    credenciales.guardar(
+        session,
+        _usuario_id(session, documento_usuario),
+        **datos.model_dump(),
+    )
+    return estado_whatsapp(session)
 
 
 def lista_plantillas() -> list[PlantillaSalida]:

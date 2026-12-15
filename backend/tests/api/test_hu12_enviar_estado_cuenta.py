@@ -17,7 +17,15 @@ from sqlalchemy.orm import Session
 
 from backend.config import get_settings
 from backend.main import app
-from backend.modelos import Cliente, DetallePedido, Deuda, EnvioEstadoCuenta, Pedido, User
+from backend.modelos import (
+    Cliente,
+    ConfigWhatsApp,
+    DetallePedido,
+    Deuda,
+    EnvioEstadoCuenta,
+    Pedido,
+    User,
+)
 from backend.security.passwords import hash_password
 from backend.servicios.cartera import al_cambiar_estado
 from backend.whatsapp.cliente import (
@@ -414,3 +422,90 @@ def test_hu12_plantillas_con_vista_previa(admin: TestClient):
     ]
     assert all(p["categoria"] == "UTILITY" for p in plantillas)
     assert "{{" not in plantillas[0]["vista_previa"]
+
+
+# --- Conexión registrada desde Configuración (decisión de Sergio, 15 dic 2026) --------------
+
+CONEXION = {
+    "phone_number_id": "1234567890",
+    "business_account_id": "9876543210",
+    "app_id": "5555",
+    "api_version": "v26.0",
+    "access_token": "EAAGtokenDePrueba9Z8Y",
+    "app_secret": SECRETO,
+    "verify_token": "token-de-la-app",
+    "modo_prueba": False,
+}
+
+
+def test_hu12_admin_registra_la_conexion_sin_variables_de_entorno(admin: TestClient, db: Session):
+    respuesta = admin.put("/api/whatsapp/configuracion", json=CONEXION)
+    assert respuesta.status_code == 200, respuesta.text
+    estado = respuesta.json()
+    assert estado["configurado"] is True and estado["modo_prueba"] is False
+    assert estado["phone_number_id"] == "1234567890"
+    assert estado["token_final"] == "9Z8Y"
+    assert estado["origen"]["access_token"] == "app"
+    texto = json.dumps(estado)
+    assert "EAAGtokenDePrueba" not in texto and SECRETO not in texto
+    fila = db.get(ConfigWhatsApp, 1)
+    db.refresh(fila)
+    assert "EAAGtokenDePrueba" not in (fila.access_token_cifrado or "")  # cifrado en la base
+
+    # El cliente de Meta usa lo guardado en la app.
+    cliente = get_whatsapp_client(db)
+    assert cliente.access_token == "EAAGtokenDePrueba9Z8Y"
+    assert cliente.phone_number_id == "1234567890"
+    assert not cliente.modo_prueba
+
+
+def test_hu12_secreto_en_blanco_conserva_el_guardado(admin: TestClient, db: Session):
+    admin.put("/api/whatsapp/configuracion", json=CONEXION)
+    otra = CONEXION | {
+        "access_token": "",
+        "app_secret": "",
+        "verify_token": "",
+        "modo_prueba": True,
+    }
+    estado = admin.put("/api/whatsapp/configuracion", json=otra).json()
+    assert estado["token_configurado"] is True and estado["token_final"] == "9Z8Y"
+    assert estado["modo_prueba"] is True and estado["modo_prueba_guardado"] is True
+    assert get_whatsapp_client(db).modo_prueba
+
+
+def test_hu12_borrar_token_guardado(admin: TestClient):
+    admin.put("/api/whatsapp/configuracion", json=CONEXION)
+    estado = admin.delete("/api/whatsapp/configuracion/access_token").json()
+    assert estado["token_configurado"] is False and estado["modo_prueba"] is True
+
+
+def test_hu12_conexion_con_datos_invalidos(admin: TestClient):
+    respuesta = admin.put(
+        "/api/whatsapp/configuracion",
+        json=CONEXION | {"phone_number_id": "12-34", "api_version": "26", "access_token": "a b"},
+    )
+    assert respuesta.status_code == 422
+    campos = {e["loc"][-1] for e in respuesta.json()["detail"]}
+    assert campos == {"phone_number_id", "api_version", "access_token"}
+
+
+def test_hu12_solo_el_admin_registra_la_conexion(contador: TestClient):
+    assert contador.put("/api/whatsapp/configuracion", json=CONEXION).status_code == 403
+
+
+def test_hu12_webhook_usa_el_secreto_guardado_en_la_app(admin: TestClient):
+    admin.put("/api/whatsapp/configuracion", json=CONEXION)
+    cuerpo = _estado("wamid.x", "read")
+    ok = admin.post(
+        "/api/whatsapp/webhook", content=cuerpo, headers={"X-Hub-Signature-256": _firmar(cuerpo)}
+    )
+    assert ok.status_code == 200
+    reto = admin.get(
+        "/api/whatsapp/webhook",
+        params={
+            "hub.mode": "subscribe",
+            "hub.verify_token": "token-de-la-app",
+            "hub.challenge": "7",
+        },
+    )
+    assert reto.text == "7"

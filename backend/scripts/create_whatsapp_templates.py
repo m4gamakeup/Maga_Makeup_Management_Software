@@ -4,8 +4,8 @@ Lee las plantillas de `backend/whatsapp/plantillas.py` (las mismas que se envía
 Configuración) y las manda a revisión con categoría UTILIDAD. Úsalo una sola vez, cuando el texto
 esté aprobado por el equipo y Meta Business esté lista.
 
-Necesita en el entorno (o en .env.local): WHATSAPP_ACCESS_TOKEN, WHATSAPP_BUSINESS_ACCOUNT_ID y
-WHATSAPP_APP_ID (para subir el PDF de ejemplo que pide el encabezado de documento).
+Usa la conexión registrada en Configuración (DATABASE_URL de producción y la misma llave de
+cifrado) o, si falta, WHATSAPP_ACCESS_TOKEN, WHATSAPP_BUSINESS_ACCOUNT_ID y WHATSAPP_APP_ID.
 
     # Ver lo que se enviaría, sin llamar a Meta:
     uv run python -m backend.scripts.create_whatsapp_templates --dry-run
@@ -26,7 +26,10 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from backend.config import get_settings
+from sqlalchemy.orm import Session
+
+from backend.db import get_engine
+from backend.whatsapp import credenciales
 from backend.whatsapp.cliente import GRAPH_BASE_URL, TIMEOUT_SEGUNDOS
 from backend.whatsapp.plantillas import PLANTILLAS, definicion_para_meta
 
@@ -68,32 +71,28 @@ def main() -> None:
             )
         return
 
-    s = get_settings()
+    with Session(get_engine()) as session:
+        c = credenciales.cargar(session)
     faltan = [
         nombre
         for nombre, valor in (
-            ("WHATSAPP_ACCESS_TOKEN", s.whatsapp_access_token),
-            ("WHATSAPP_BUSINESS_ACCOUNT_ID", s.whatsapp_business_account_id),
-            ("WHATSAPP_APP_ID", s.whatsapp_app_id),
+            ("token de acceso", c.access_token),
+            ("ID de la cuenta de WhatsApp Business", c.business_account_id),
+            ("ID de la app de Meta", c.app_id),
         )
         if not valor
     ]
     if faltan:
-        sys.exit(f"Faltan variables: {', '.join(faltan)}.")
+        sys.exit(f"Falta en Configuración (o en el entorno): {', '.join(faltan)}.")
     if not args.pdf or not args.pdf.is_file():
         sys.exit("Indica con --pdf un estado de cuenta en PDF de ejemplo.")
 
-    handle = subir_ejemplo(
-        args.pdf, s.whatsapp_app_id, s.whatsapp_access_token, s.whatsapp_api_version
-    )
-    waba = s.whatsapp_business_account_id
-    url = f"{GRAPH_BASE_URL}/{s.whatsapp_api_version}/{waba}/message_templates"
+    handle = subir_ejemplo(args.pdf, c.app_id, c.access_token, c.api_version)
+    url = f"{GRAPH_BASE_URL}/{c.api_version}/{c.business_account_id}/message_templates"
     for p in PLANTILLAS:
         cuerpo = json.dumps(definicion_para_meta(p, handle)).encode("utf-8")
         try:
-            r = _peticion(
-                url, s.whatsapp_access_token, cuerpo, {"Content-Type": "application/json"}
-            )
+            r = _peticion(url, c.access_token, cuerpo, {"Content-Type": "application/json"})
             print(f"{p.nombre}: enviada a revisión (id {r.get('id')}, estado {r.get('status')}).")
         except RuntimeError as error:
             print(f"{p.nombre}: no se creó. {error}")

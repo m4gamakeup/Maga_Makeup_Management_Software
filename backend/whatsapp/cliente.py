@@ -11,9 +11,13 @@ import urllib.error
 import urllib.request
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any
 
-from backend.config import get_settings
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
+from backend.db import get_session
+from backend.whatsapp import credenciales
 
 GRAPH_BASE_URL = "https://graph.facebook.com"
 TIMEOUT_SEGUNDOS = 20
@@ -150,11 +154,14 @@ class ClienteWhatsApp:
         return str(datos.get("display_phone_number") or datos.get("verified_name") or "")
 
 
-def get_whatsapp_client() -> ClienteWhatsApp:
-    settings = get_settings()
+def get_whatsapp_client(
+    session: Annotated[Session, Depends(get_session)],
+) -> ClienteWhatsApp:
+    """Con lo que registró el Administrador en Configuración o, si falta, con el entorno."""
+    c = credenciales.cargar(session)
     return ClienteWhatsApp(
-        access_token=settings.whatsapp_access_token,
-        phone_number_id=settings.whatsapp_phone_number_id,
-        api_version=settings.whatsapp_api_version,
-        modo_prueba=settings.whatsapp_test_mode,
+        access_token=c.access_token,
+        phone_number_id=c.phone_number_id,
+        api_version=c.api_version,
+        modo_prueba=c.modo_prueba,
     )
