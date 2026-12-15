@@ -1,5 +1,5 @@
 """Reglas de cartera: cuándo nace una deuda, con qué saldo y cómo se lee el estado de cuenta
-(HU10, HU11, RN01, RN07).
+(HU10, HU11, HU13, RN01, RN07, RN08).
 
 Momentos (docs/CONTEXTO.md, "Cuándo nace la deuda"):
 - Contado, cualquier valor: nunca.
@@ -43,6 +43,16 @@ def saldo_inicial(total: int, cuota_inicial: int = 0, envio_cargado: int = 0) ->
 def saldo_cliente(saldos_abiertos: Iterable[int]) -> int:
     """Saldo total del cliente: suma de los saldos de sus deudas abiertas (E5, RN07)."""
     return sum(saldos_abiertos)
+
+
+def es_deudor(saldo_total: int) -> bool:
+    """El cliente está en la lista de deudores si su saldo total es mayor a $0 (HU13, RN08).
+
+    La lista no se guarda: se arma en cada consulta con las deudas abiertas, así el cliente entra
+    solo cuando nace su deuda (E1), no se repite si tiene varias (E2) y sale solo cuando el saldo
+    llega a $0 (HU16).
+    """
+    return saldo_total > 0
 
 
 def valor_compra(valor_total: int, costo_envio: int = 0) -> int:
