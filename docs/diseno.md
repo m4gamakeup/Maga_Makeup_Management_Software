@@ -117,7 +117,7 @@ Por ahora **no hay modo oscuro**. Si se agrega, se define con sus propios valore
 - **Celular** (< 820 px, prefijo `md:` de Tailwind, definido en `globals.css`). **Regla obligatoria (decisión de Sergio, 30 nov 2026): en celular todo cabe en el ancho de la pantalla y nunca hay que deslizar hacia los lados para ver información**, ni en la página ni dentro de una caja. Por eso:
   - **Nada de `overflow-x-auto`, `min-w-[...]` ni anchos fijos** que obliguen a desplazarse de lado. Prohibido también en tablas.
   - **Las tablas se convierten en lista de tarjetas** por debajo de `md`: la tabla va con `hidden md:block` y la lista con `md:hidden`. Cada tarjeta muestra **todos** los datos de la fila (nada se esconde en celular): arriba lo que identifica (número o cliente) y el estado o el monto principal a la derecha; abajo los datos secundarios en una línea de 12 px que puede partirse. Ejemplos: `src/components/pedidos/lista-pedidos.tsx` y `src/components/cartera/lista-deudas.tsx`.
-  - El **menú** pasa a una **barra fija abajo** (decisión de Sergio, 2 dic 2026): cinco posiciones iguales con ícono de 20 px y nombre de 11 px, 64 px de alto más `env(safe-area-inset-bottom)`, fondo crema con borde superior suave. La sección activa lleva su ícono en `--primary` sobre una píldora `--estado-marca`. Arriba solo quedan el logo y *Cerrar sesión*. El contenido deja espacio abajo para la barra, y los toasts suben por encima de ella. Cuando haya más de cinco secciones, la quinta posición pasa a ser **Más** y abre una hoja con el resto. Implementado en `src/components/menu-panel.tsx`.
+  - El **menú** pasa a una **barra fija abajo** (decisión de Sergio, 2 dic 2026): cinco posiciones iguales con ícono de 20 px y nombre de 11 px, 64 px de alto más `env(safe-area-inset-bottom)`, fondo crema con borde superior suave. La sección activa lleva su ícono en `--primary` sobre una píldora `--estado-marca`. Arriba solo quedan el logo y *Cerrar sesión*. El contenido deja espacio abajo para la barra, y los toasts suben por encima de ella. Cuando haya más de cinco secciones, la quinta posición pasa a ser **Más** y abre una hoja con el resto (desde HU07, que agregó Compras, y HU06, que agregó Proveedores: *Más* lleva a Inventario, Compras y Proveedores; se cierra con Esc, al tocar fuera o al elegir una sección). Implementado en `src/components/menu-panel.tsx`.
   - Botones con texto largo en el encabezado pasan a solo ícono con `aria-label` (p. ej. *Cerrar sesión*), con área de toque de 44 px.
   - Textos largos (nombres, direcciones) se parten con `break-words` y los contenedores flexibles llevan `min-w-0`; montos, teléfonos y fechas no se parten (`whitespace-nowrap` o `shrink-0`).
   - Se verifica en **320, 360 y 390 px** de ancho: `document.documentElement.scrollWidth` debe ser igual al ancho de la ventana y ningún elemento debe salirse ni tener desplazamiento horizontal. Las capturas de celular del PR se toman a 360 o 390 px.
@@ -131,8 +131,9 @@ Secciones del menú y su ruta (`src/app/(panel)/...`):
 | Pedidos | `/pedidos` | HU01, HU02, HU03, HU04, HU05, HU08, HU09 |
 | Clientes | `/clientes` | Sección de apoyo sin HU (pedido de Sergio, 2 dic 2026): lista con saldo, datos editables, pedidos del cliente y *Nuevo pedido* con el cliente elegido |
 | Cartera | `/cartera` | HU10, HU11, HU13, HU14, HU15, HU16 |
-| Inventario | `/inventario` | HU02, HU07 |
-| Proveedores y compras | `/proveedores`, `/compras` | HU05, HU06, HU07 |
+| Inventario | `/inventario` | HU02 (las existencias suben con la llegada de HU07) |
+| Compras | `/compras` | HU07 (y HU05 cuando cree compras) |
+| Proveedores | `/proveedores` | HU06 (en celular va dentro de *Más*) |
 | Envíos WhatsApp | `/envios` | HU12 (y avisos de pedido cuando tengan HU) |
 | Configuración (solo Administrador) | `/configuracion` | Sin HU todavía: Cloud API, plantillas y estado del sistema (ver sección 6) |
 
@@ -152,7 +153,7 @@ Estructura del Inicio (`src/components/inicio/inicio-por-rol.tsx`, datos de `GET
 
 | Rol | Requiere tu atención (en este orden) | Listas cortas | Exclusivo |
 | --- | --- | --- | --- |
-| Dueña | Pedidos sin cuota inicial fijada, pedidos esperando el pago de la cuota inicial, pedidos de contado sin pago confirmado, pedidos que necesitan compra al proveedor, productos agotados | Productos agotados; accesos rápidos a Pedidos, Clientes, Inventario y Cartera | — |
+| Dueña | Pedidos sin cuota inicial fijada, pedidos esperando el pago de la cuota inicial, pedidos de contado sin pago confirmado, pedidos que necesitan compra al proveedor, compras al proveedor por recibir en bodega, productos agotados | Productos agotados; accesos rápidos a Pedidos, Clientes, Inventario, Compras, Proveedores y Cartera | — |
 | Contador | Deudas abiertas hace más de 30 días, productos agotados | Clientes con más saldo; deudas de más de 30 días (abren el estado de cuenta) | — |
 | Administrador | Lo mismo que el Contador | Lo mismo que el Contador y, al final, los datos de demostración del sprint 1 | Estado del sistema; sección **Configuración** cuando exista |
 
@@ -168,7 +169,8 @@ Los conteos y saldos los calcula el backend; el frontend solo los ordena según 
 | HU02, inventario | Pedidos que necesitan compra; productos agotados (pendiente y lista) | Productos agotados |
 | HU10, HU11 | Cartera por cobrar; clientes con saldo | Cartera por cobrar; clientes con saldo; clientes con más saldo; deudas de más de 30 días |
 | HU04 (pendiente) | Al fijar la cuota, el pedido sale de *sin cuota inicial fijada*; al registrar su pago, sale de *esperando el pago de la cuota inicial* | — |
-| HU07 (pendiente) | — | Llegada de productos a bodega por registrar |
+| HU06 | Acceso rápido a *Proveedores*. El registro no crea pendientes ni conteos | — (no usan proveedores en su panel) |
+| HU07 | Compras al proveedor por recibir en bodega (pendiente que abre `/compras?filtro=por_recibir`) | — (la llegada la registra la Dueña) |
 | HU08 | Pendiente *Pedidos listos para despachar* (abre `/pedidos?filtro=listo_para_despachar`); listas cortas *En camino* y *Listos para recoger*, con cliente, repartidor y fecha acordada | — (el Contador no despacha) |
 | HU09 (pendiente) | Al confirmar el pago, el pedido sale de *contado sin pago* | — |
 | HU12 (pendiente) | — | Envío de estados de cuenta de la quincena; envíos fallidos (Administrador) |
@@ -266,6 +268,33 @@ El mismo archivo (`src/components/estado-pedido.tsx`) tiene `BadgeInventario`, p
 - **Ver historial** (panel lateral): los ajustes del más reciente al más antiguo con motivo, "10 → 7 (−3)", nota, fecha y hora y quién lo hizo. Vacío: "Aún no hay ajustes".
 - **Desactivar** (en rojo, sin confirmación porque se deshace con *Reactivar*): el producto pasa a *Inactivos*, sale de Nuevo pedido y el toast lo dice. Un producto inactivo tiene *Reactivar*, *Editar* y *Ver historial*, y se muestra atenuado con el badge *Inactivo*.
 - **Producto repetido:** si al registrar o editar el producto queda igual a otro, debajo del nombre aparece un aviso con el botón *Abrir producto*, que abre el existente para agregarle el proveedor en vez de duplicarlo.
+
+### Badges de compra
+
+`BadgeCompra` (en `src/components/estado-pedido.tsx`) para `compras.estado` (HU07). Nadie escribe estos nombres o colores a mano.
+
+| Valor | Texto | Tono |
+| --- | --- | --- |
+| `por_recibir` | Por recibir | Información |
+| `recibida` | Recibida completa | Éxito |
+| `recibida_con_novedades` | Recibida con novedades | Advertencia |
+
+### Sección Compras (HU07)
+
+`/compras`: encabezado *Compras al proveedor* con cuántas hay por recibir y la acción *Registrar compra*. Chips *Todas* / *Por recibir* / *Con novedades* / *Completas* con su conteo (el Inicio abre `?filtro=por_recibir`). En escritorio, tabla con número y fecha, proveedor, productos (y, debajo, "faltaron 3 · 2 rechazadas" si hubo novedades), unidades, valor, estado y, si está por recibir, el botón *Registrar llegada*; en celular, tarjetas con todos esos datos. La fila abre el detalle.
+
+- **Registrar compra** (panel lateral): proveedor (select; mientras no se elija, la búsqueda de productos está deshabilitada) y productos con *Unidades* (− / +) y *Precio c/u* (se llena con el precio de ese proveedor o, si no lo tiene, con el de referencia). *Registrar producto nuevo* abre el formulario de HU01 en el mismo panel, sin campo de existencia y con una nota: entra con 0 unidades y el proveedor de la compra. Abajo, fijo, el total provisional y *Registrar compra*. Nota: "La compra queda por recibir…".
+- **Detalle** (panel lateral): estado, total, quién la registró y cuándo; si llegó, quién la recibió, una nota con lo que subió al inventario y lo que faltó o se rechazó, y por producto *Llegaron / Pasaron / Faltaron / Rechazadas* con las observaciones de la revisión. Si está por recibir, botón fijo *Registrar llegada*.
+- **Registrar llegada** (panel lateral): por producto, *Llegaron* y *Pasan la revisión* (empiezan en lo comprado; lo aprobado sigue a lo recibido mientras no se cambie y nunca queda por encima), la línea "Suben 8 · faltan 2 · 2 rechazadas", el atajo *No llegó ninguna* y, si hay rechazadas, *¿Por qué se rechazaron?* (obligatorio). Abajo, fijo, cuántas unidades suben y si quedará con novedades. Toast: "Llegada registrada: subieron 18 unidades al inventario. En la compra faltaron 3 · 2 rechazadas.".
+
+### Sección Proveedores (HU06)
+
+`/proveedores`: encabezado *Proveedores* con cuántos hay y la acción *Registrar proveedor*; buscador por nombre o teléfono. En escritorio, tabla con proveedor, teléfono y *Productos que ofrece* ("2 productos" o "Sin productos"); en celular, tarjetas con los mismos datos. La fila abre el detalle. Vacío: "Aún no hay proveedores" con el botón de registrar.
+
+- **Registrar proveedor** (panel lateral): *Nombre* y *Teléfono* (obligatorios; ayuda "Celular de 10 dígitos o fijo de Medellín (604 y 7 dígitos). No se puede repetir.") y *Productos que ofrece* (opcional): un buscador de productos de Inventario que agrega una fila por producto con *Precio de compra* (obligatorio en cada fila) y el ícono de quitar. Si el producto no existe, se registra primero en Inventario. Toast: "*Nombre* quedó registrado con 2 productos.".
+- **Proveedor duplicado (E2):** el mensaje de la API va bajo el teléfono y, debajo, un aviso con *Abrir proveedor*, que abre el existente. No se guarda nada.
+- **Datos incompletos (E3):** cada campo que falta muestra su mensaje a la vez.
+- **Detalle** (panel lateral): teléfono y *Productos que ofrece* con marca, peso y precio de compra (o "Aún no tiene productos"); botón fijo *Editar proveedor*, que abre el mismo formulario con sus datos. No se puede quitar un producto cuyo único precio es el de este proveedor: el mensaje pide agregarle otro proveedor en Inventario.
 
 ### Recorrido del pedido
 

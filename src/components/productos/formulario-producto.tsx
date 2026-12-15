@@ -148,6 +148,7 @@ export function FormularioProducto({
   onCancelar,
   onAbrirExistente,
   textoCancelar = "Volver al pedido",
+  compra,
 }: {
   nombreInicial: string;
   onGuardado: (producto: Producto) => void;
@@ -156,15 +157,18 @@ export function FormularioProducto({
   onAbrirExistente?: (id: Id) => void;
   /** Texto del botón secundario: en Nuevo pedido vuelve al pedido; en Inventario, cancela. */
   textoCancelar?: string;
+  /** HU07 · E2: producto nuevo que llega en una compra. Entra con existencia 0 (sube al registrar
+   * la llegada) y con el proveedor de la compra. */
+  compra?: { proveedor: Proveedor; precioCompra: number | null };
 }) {
   const [datos, setDatos] = useState<ProductoNuevo>({
     nombre: nombreInicial,
     marca: "",
     peso: "",
-    precio_compra: null,
+    precio_compra: compra?.precioCompra ?? null,
     valor_venta: null,
-    existencia: null,
-    proveedor_id: null,
+    existencia: compra ? 0 : null,
+    proveedor_id: compra?.proveedor.id ?? null,
     imagen: null,
   });
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
@@ -289,46 +293,53 @@ export function FormularioProducto({
         </Nota>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Campo
-          id="producto-existencia"
-          etiqueta="Cantidad en inventario"
-          obligatorio
-          error={errores.existencia}
-        >
-          <input
-            {...propsError("producto-existencia", errores.existencia)}
-            inputMode="numeric"
-            value={datos.existencia ?? ""}
-            onChange={(e) => {
-              const digitos = e.target.value.replace(/\D/g, "");
-              cambiar("existencia", digitos ? Number(digitos) : null);
-            }}
-            className={cn(
-              claseCampo,
-              "text-right tabular-nums",
-              errores.existencia && claseCampoError,
-            )}
-          />
-        </Campo>
-        <Campo id="producto-proveedor" etiqueta="Proveedor" error={errores.proveedor_id}>
-          <select
-            {...propsError("producto-proveedor", errores.proveedor_id)}
-            value={datos.proveedor_id ?? ""}
-            onChange={(e) =>
-              cambiar("proveedor_id", e.target.value ? Number(e.target.value) : null)
-            }
-            className={claseCampo}
+      {compra ? (
+        <Nota>
+          Entra con 0 unidades y el proveedor {compra.proveedor.nombre}. Las unidades suben al
+          inventario cuando registres la llegada de la compra.
+        </Nota>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Campo
+            id="producto-existencia"
+            etiqueta="Cantidad en inventario"
+            obligatorio
+            error={errores.existencia}
           >
-            <option value="">Sin proveedor</option>
-            {proveedores.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nombre}
-              </option>
-            ))}
-          </select>
-        </Campo>
-      </div>
+            <input
+              {...propsError("producto-existencia", errores.existencia)}
+              inputMode="numeric"
+              value={datos.existencia ?? ""}
+              onChange={(e) => {
+                const digitos = e.target.value.replace(/\D/g, "");
+                cambiar("existencia", digitos ? Number(digitos) : null);
+              }}
+              className={cn(
+                claseCampo,
+                "text-right tabular-nums",
+                errores.existencia && claseCampoError,
+              )}
+            />
+          </Campo>
+          <Campo id="producto-proveedor" etiqueta="Proveedor" error={errores.proveedor_id}>
+            <select
+              {...propsError("producto-proveedor", errores.proveedor_id)}
+              value={datos.proveedor_id ?? ""}
+              onChange={(e) =>
+                cambiar("proveedor_id", e.target.value ? Number(e.target.value) : null)
+              }
+              className={claseCampo}
+            >
+              <option value="">Sin proveedor</option>
+              {proveedores.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nombre}
+                </option>
+              ))}
+            </select>
+          </Campo>
+        </div>
+      )}
 
       <CampoImagen
         valor={datos.imagen}
@@ -348,7 +359,7 @@ export function FormularioProducto({
           {guardando && (
             <LoaderCircle className="size-[18px] animate-spin" strokeWidth={2} aria-hidden="true" />
           )}
-          {guardando ? "Guardando…" : "Guardar producto"}
+          {guardando ? "Guardando…" : compra ? "Guardar y agregar a la compra" : "Guardar producto"}
         </button>
       </div>
     </form>

@@ -1,7 +1,7 @@
 """Productos (HU01, HU02 y sección Inventario): buscar y consultar existencias, registrar, editar,
 ajustar la existencia, desactivar o reactivar y ver la imagen.
 
-Proveedores: solo la lista (HU06 agrega su registro).
+Proveedores: solo la lista para los selectores; el registro de HU06 está en routers/proveedores.py.
 """
 
 from typing import Annotated

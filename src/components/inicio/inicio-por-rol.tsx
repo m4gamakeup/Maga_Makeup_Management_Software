@@ -12,8 +12,8 @@ import {
   PackageX,
   RotateCw,
   ShoppingCart,
-  type LucideProps,
   Truck,
+  type LucideProps,
 } from "lucide-react";
 
 import { api, type Inicio, type PedidoPorEntregar, type Role } from "@/lib/api";
@@ -78,6 +78,13 @@ function pendientesDe(rol: Role, d: Inicio): Pendiente[] {
     ruta: "/pedidos?filtro=listo_para_despachar",
     Icono: Truck,
   };
+  const porRecibir: Pendiente = {
+    clave: "compras-por-recibir",
+    cuantos: d.compras_por_recibir,
+    texto: (n) => `${plural(n, "compra", "compras")} al proveedor por recibir en bodega`,
+    ruta: "/compras?filtro=por_recibir",
+    Icono: Truck,
+  };
   const agotados: Pendiente = {
     clave: "agotados",
     cuantos: d.productos_agotados,
@@ -93,7 +100,9 @@ function pendientesDe(rol: Role, d: Inicio): Pendiente[] {
     Icono: Clock,
   };
   const orden =
-    rol === "duena" ? [despachar, cuotaPorFijar, cuota, contado, compra, agotados] : [antiguas, agotados];
+    rol === "duena"
+      ? [despachar, cuotaPorFijar, cuota, contado, compra, porRecibir, agotados]
+      : [antiguas, agotados];
   return orden.filter((p) => p.cuantos > 0);
 }
 
@@ -349,6 +358,12 @@ function SeccionesDuena({ d }: { d: Inicio }) {
           </Link>
           <Link href="/inventario" className={claseBoton.secundario}>
             Inventario
+          </Link>
+          <Link href="/compras" className={claseBoton.secundario}>
+            Compras
+          </Link>
+          <Link href="/proveedores" className={claseBoton.secundario}>
+            Proveedores
           </Link>
           <Link href="/cartera" className={claseBoton.secundario}>
             Cartera

@@ -51,6 +51,8 @@ class Inicio(BaseModel):
     esperando_cuota_inicial: int
     contado_sin_pagar: int
     requieren_compra: int
+    # HU07: compras al proveedor que aún no llegan a la bodega.
+    compras_por_recibir: int
     agotados: list[ProductoAgotado]
     # Dueña: despacho y entrega (HU08).
     listos_para_despachar: int
