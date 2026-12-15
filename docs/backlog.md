@@ -45,6 +45,8 @@ Orden sugerido: SETUP primero (día 1). HU01 define `clientes`, `productos`, `pe
 | HU15 | Actualizar estado de cuenta automáticamente (RN07) | Contador | HU11, HU14 | [abrir](https://app.notion.com/p/424ba7e1c16e819989c0fd68bfc134f4) |
 | HU16 | Cerrar deuda automáticamente (RN08) | Contador | HU13, HU14 | [abrir](https://app.notion.com/p/424ba7e1c16e8192a6a2dc88b641bc1d) |
 
+> **HU07 · Registrar llegada de productos** (decisiones del Product Owner, 12 dic 2026): como HU05 no había empezado, HU07 crea las tablas `compras` y `detalle_compra` y la sección *Compras*: la Dueña registra la compra (por recibir) y después su llegada, con unidades recibidas y aprobadas por producto. **HU05** debe crear sus compras en esas mismas tablas (con `pedido_id`). Detalle en [arquitectura](arquitectura.md#compras-y-llegada-de-productos-hu07).
+
 > **HU06, HU05 y HU07: proveedores de cada producto.** Desde el 2 dic 2026 (sección Inventario, pedido de Sergio) un producto puede tener varios proveedores, cada uno con su precio de compra, en la tabla `producto_proveedores`. **HU06** ("productos que ofrece" el proveedor) debe guardar esa relación en la misma tabla, no crear otra; **HU05** y **HU07** eligen ahí el proveedor de cada compra. Detalle en [arquitectura](arquitectura.md#inventario-editar-productos-proveedores-y-ajustes-no-es-una-hu).
 
 ## Fuera del backlog actual

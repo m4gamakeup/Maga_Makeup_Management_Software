@@ -1,4 +1,4 @@
-import type { EstadoPago, EstadoPedido as Estado } from "@/lib/api";
+import type { EstadoCompra, EstadoPago, EstadoPedido as Estado } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type Tono =
@@ -49,6 +49,35 @@ export function EstadoPedido({
   className?: string;
 }) {
   const { texto, tono } = ESTADOS[estado];
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium",
+        TONOS[tono],
+        className,
+      )}
+    >
+      <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+      {texto}
+    </span>
+  );
+}
+
+/** Estado de una compra al proveedor (HU07, docs/diseno.md "Badges de compra"). */
+const COMPRAS: Record<EstadoCompra, { texto: string; tono: Tono }> = {
+  por_recibir: { texto: "Por recibir", tono: "informacion" },
+  recibida: { texto: "Recibida completa", tono: "exito" },
+  recibida_con_novedades: { texto: "Recibida con novedades", tono: "advertencia" },
+};
+
+/** Nombre legible del estado de una compra, para filtros y textos. */
+export function nombreEstadoCompra(estado: EstadoCompra): string {
+  return COMPRAS[estado].texto;
+}
+
+/** Badge del estado de una compra. Siempre con texto, nunca solo color. */
+export function BadgeCompra({ estado, className }: { estado: EstadoCompra; className?: string }) {
+  const { texto, tono } = COMPRAS[estado];
   return (
     <span
       className={cn(
