@@ -20,6 +20,7 @@ import {
   type CompraEstadoCuenta,
   type EstadoCuenta as Estado,
   type Id,
+  type MovimientoEstadoCuenta,
 } from "@/lib/api";
 import {
   formatearFechaConAnio,
@@ -235,7 +236,10 @@ function Contenido({
             </div>
           )}
 
-          <ol aria-label="Compras" className="mt-6 space-y-4">
+          <Movimientos movimientos={estado.movimientos} />
+
+          <h2 className="mt-8 font-serif text-[22px] font-semibold">Detalle de compras</h2>
+          <ol aria-label="Compras" className="mt-4 space-y-4">
             {estado.compras.map((compra) => (
               <Compra
                 key={compra.deuda_id}
@@ -268,6 +272,98 @@ function Contenido({
       </PanelLateral>
       <Toast mensaje={aviso} onCerrar={cerrarAviso} />
     </>
+  );
+}
+
+/** "Compra", "Cuota inicial" o "Abono · Nequi", siempre con su pedido (HU15). */
+function concepto(movimiento: MovimientoEstadoCuenta): string {
+  if (movimiento.tipo === "compra") return "Compra";
+  if (movimiento.tipo === "cuota_inicial") return "Cuota inicial";
+  const medio = movimiento.medio ? MEDIOS[movimiento.medio] ?? movimiento.medio : null;
+  return medio ? `Abono · ${medio}` : "Abono";
+}
+
+/**
+ * HU15 (RN07): todo lo que movió el saldo del cliente, por fecha, con el saldo después de cada
+ * movimiento. Lo arma el backend en cada consulta: una deuda o un abono nuevos aparecen solos.
+ */
+function Movimientos({ movimientos }: { movimientos: MovimientoEstadoCuenta[] }) {
+  if (movimientos.length === 0) return null;
+  return (
+    <section aria-labelledby="titulo-movimientos" className="mt-6 rounded-xl bg-card shadow-card">
+      <div className="px-4 pt-4 md:px-5">
+        <h2 id="titulo-movimientos" className="font-serif text-[22px] font-semibold">
+          Movimientos
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Compras, cuotas iniciales y abonos por fecha, con el saldo después de cada uno.
+        </p>
+      </div>
+
+      {/* Celular: una fila por movimiento con todos sus datos. */}
+      <ol className="mt-3 divide-y divide-border-soft border-t border-border-soft md:hidden">
+        {movimientos.map((m, i) => (
+          <li key={i} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+            <div className="min-w-0">
+              <p className="break-words font-medium">{concepto(m)}</p>
+              <p className="text-xs text-muted-foreground">
+                <time dateTime={m.fecha} className="tabular-nums">
+                  {formatearFechaConAnio(m.fecha)}
+                </time>{" "}
+                · <span className="tabular-nums">Pedido #{m.pedido_id}</span>
+              </p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="font-medium tabular-nums">
+                {m.cargo > 0 ? formatearPesos(m.cargo) : `−${formatearPesos(m.abono)}`}
+              </p>
+              <p className="text-xs tabular-nums text-muted-foreground">
+                Saldo {formatearPesos(m.saldo)}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ol>
+
+      {/* Escritorio: tabla. */}
+      <div className="mt-3 hidden md:block">
+        <table className="w-full table-fixed text-sm">
+          <thead>
+            <tr className="text-left text-xs text-muted-foreground">
+              <th scope="col" className="w-32 px-5 py-2 font-medium">Fecha</th>
+              <th scope="col" className="px-3 py-2 font-medium">Movimiento</th>
+              <th scope="col" className="w-32 px-3 py-2 text-right font-medium">Cargo</th>
+              <th scope="col" className="w-32 px-3 py-2 text-right font-medium">Abono</th>
+              <th scope="col" className="w-36 px-5 py-2 text-right font-medium">Saldo</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border-soft border-t border-border-soft">
+            {movimientos.map((m, i) => (
+              <tr key={i}>
+                <td className="px-5 py-2.5 tabular-nums text-muted-foreground">
+                  <time dateTime={m.fecha}>{formatearFechaConAnio(m.fecha)}</time>
+                </td>
+                <td className="px-3 py-2.5">
+                  <p className="break-words font-medium">{concepto(m)}</p>
+                  <p className="text-xs tabular-nums text-muted-foreground">
+                    Pedido #{m.pedido_id}
+                  </p>
+                </td>
+                <td className="px-3 py-2.5 text-right tabular-nums">
+                  {m.cargo > 0 ? formatearPesos(m.cargo) : ""}
+                </td>
+                <td className="px-3 py-2.5 text-right tabular-nums">
+                  {m.abono > 0 ? `−${formatearPesos(m.abono)}` : ""}
+                </td>
+                <td className="px-5 py-2.5 text-right font-medium tabular-nums">
+                  {formatearPesos(m.saldo)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

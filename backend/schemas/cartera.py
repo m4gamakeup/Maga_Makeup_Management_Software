@@ -133,11 +133,30 @@ class CompraEstadoCuenta(BaseModel):
     estado: EstadoDeuda
 
 
+TipoMovimiento = Literal["compra", "cuota_inicial", "abono"]
+
+
+class MovimientoEstadoCuenta(BaseModel):
+    """Un movimiento del estado de cuenta (HU15): una compra a crédito (cargo), la cuota inicial
+    pagada o un abono, con el saldo del cliente justo después (RN07)."""
+
+    fecha: datetime
+    tipo: TipoMovimiento
+    pedido_id: int
+    deuda_id: int
+    cargo: int  # lo que sumó al saldo (solo la compra)
+    abono: int  # lo que restó al saldo (cuota inicial y abonos)
+    saldo: int
+    medio: str | None = None
+
+
 class EstadoCuenta(BaseModel):
-    """Estado de cuenta de un cliente (HU11, RN07): compras por fecha, la más antigua primero."""
+    """Estado de cuenta de un cliente (HU11, HU15, RN07): compras por fecha, la más antigua
+    primero, y todos sus movimientos ordenados por fecha con el saldo después de cada uno."""
 
     cliente: ClienteResumen
     fecha_consulta: datetime
     situacion: SituacionEstadoCuenta
     saldo_total: int
     compras: list[CompraEstadoCuenta]
+    movimientos: list[MovimientoEstadoCuenta] = []

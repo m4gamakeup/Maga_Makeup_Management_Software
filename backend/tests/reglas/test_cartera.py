@@ -126,3 +126,34 @@ def test_hu14_e4_abono_cero_negativo_o_mayor_al_saldo_se_rechaza():
     assert validar_abono(63_001, 63_000) == (
         "El abono no puede ser mayor que el saldo pendiente ($ 63.000)."
     )
+
+
+def test_hu15_e3_movimientos_por_fecha_con_saldo_acumulado():
+    from datetime import UTC, datetime
+
+    from backend.reglas.cartera import Movimiento, movimientos_con_saldo
+
+    dia = lambda d: datetime(2026, 12, d, tzinfo=UTC)  # noqa: E731
+    resultado = movimientos_con_saldo(
+        [
+            Movimiento(dia(9), "abono", 1, 1, 10_000, id=1),
+            Movimiento(dia(1), "compra", 1, 1, 150_000),
+            Movimiento(dia(5), "compra", 2, 2, 40_000),
+            Movimiento(dia(1), "cuota_inicial", 1, 1, 50_000),
+        ]
+    )
+
+    assert [(m.tipo, m.pedido_id, saldo) for m, saldo in resultado] == [
+        ("compra", 1, 150_000),
+        ("cuota_inicial", 1, 100_000),  # misma fecha que su compra: va después
+        ("compra", 2, 140_000),
+        ("abono", 1, 130_000),
+    ]
+
+
+def test_hu15_e1_abono_y_cuota_restan_y_la_compra_suma():
+    from backend.reglas.cartera import es_cargo
+
+    assert es_cargo("compra")
+    assert not es_cargo("abono")
+    assert not es_cargo("cuota_inicial")

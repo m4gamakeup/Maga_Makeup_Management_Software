@@ -117,7 +117,7 @@ Cada HU crea las tablas que necesita en su migración. Esta es la forma acordada
 Vistas derivadas (no se guardan a mano, así se cumple RN07):
 
 - `lista_deudores`: clientes con suma de `saldo` de deudas abiertas > 0, con teléfono, local y saldo (HU13, HU16).
-- `movimientos_estado_cuenta`: unión de deudas (cargos) y abonos por cliente, ordenada por fecha (HU11, HU15).
+- `movimientos_estado_cuenta`: no es una vista de la base. HU15 arma los movimientos (compras, cuota inicial y abonos, por fecha) en `backend/servicios/cartera.py` en cada consulta.
 
 `medio` admite: `efectivo`, `transferencia_bancolombia`, `transferencia_nequi`. Si es transferencia, `comprobante` es obligatorio (RN04).
 
@@ -182,6 +182,7 @@ Pedido de Sergio (2 dic 2026), migración `20261202144427_inventario_editar_prod
 - **PDF**: `backend/servicios/estado_cuenta_pdf.py` con **fpdf2** (Python puro, sin binarios). Fuente base Helvetica: cubre el español; un carácter fuera de ella (un emoji) se cambia por "?" en vez de romper la descarga. HU12 puede reutilizar `generar_pdf(estado)` para el envío por WhatsApp.
 - Pantallas: buscador *Estado de cuenta* en `/cartera`, el nombre del cliente en la tabla de deudas abre su estado de cuenta, y la página `/cartera/clientes/[id]` muestra el saldo, cada compra (tabla en escritorio, tarjetas en celular) y el botón *Exportar PDF* (deshabilitado si no hay movimientos).
 - La página exporta `instant = false`: es la primera ruta dinámica del panel y el menú del layout (`MenuPanel`) lee la URL con `usePathname()` fuera de `<Suspense>`. La próxima ruta dinámica (p. ej. un detalle de pedido) tendrá el mismo aviso; la solución de fondo es envolver el menú en `<Suspense>` en el layout.
+- **Movimientos (HU15, RN07):** la respuesta trae además `movimientos`: cada compra (`tipo = compra`, `cargo` = `valor_compra`), su cuota inicial (`cuota_inicial`, en `abono`) y cada abono (`abono`, con `medio`), ordenados por fecha, el más antiguo primero, con el `saldo` del cliente después de cada uno. El último `saldo` es igual a `saldo_total`. Lo calcula `movimientos_con_saldo` (`backend/reglas/cartera.py`); con la misma fecha va primero la compra, luego su cuota y luego los abonos. La cuota se fecha cuando nació la deuda (es cuando se registró su pago, HU04) y nunca antes de la compra. Nada se guarda: una deuda (HU10) o un abono (HU14) nuevos aparecen en la siguiente consulta, en pantalla y en el PDF (tabla *Movimientos* antes del *Detalle de compras*).
 
 ### Registrar abono (HU14)
 

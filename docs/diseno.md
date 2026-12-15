@@ -173,6 +173,7 @@ Los conteos y saldos los calcula el backend; el frontend solo los ordena según 
 | HU09 (pendiente) | Al confirmar el pago, el pedido sale de *contado sin pago* | — |
 | HU12 (pendiente) | — | Envío de estados de cuenta de la quincena; envíos fallidos (Administrador) |
 | HU14 | — | Abonos de esta quincena (indicador, desde el 1 o el 16); "Sin abonar hace más de 30 días" (cuenta desde el último abono) reemplaza a "Deudas de más de 30 días" |
+| HU15 | — | No agrega un indicador nuevo: el estado de cuenta se arma en cada consulta, así que *cartera por cobrar*, *clientes con saldo* y *clientes con más saldo* ya reflejan cada deuda y abono. Lo nuevo es la lista de **Movimientos** dentro del estado de cuenta de cada cliente |
 
 ### Configuración (solo Administrador)
 

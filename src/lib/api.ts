@@ -345,12 +345,26 @@ export type CompraEstadoCuenta = {
 };
 
 /** Estado de cuenta de un cliente: compras por fecha (la más antigua primero) y saldo. */
+/** HU15: una compra (cargo), la cuota inicial o un abono, con el saldo justo después (RN07). */
+export type MovimientoEstadoCuenta = {
+  fecha: string;
+  tipo: "compra" | "cuota_inicial" | "abono";
+  pedido_id: Id;
+  deuda_id: Id;
+  cargo: number;
+  abono: number;
+  saldo: number;
+  medio: string | null;
+};
+
 export type EstadoCuenta = {
   cliente: ClienteResumen;
   fecha_consulta: string;
   situacion: SituacionEstadoCuenta;
   saldo_total: number;
   compras: CompraEstadoCuenta[];
+  /** HU15: todos los movimientos por fecha, el más antiguo primero. */
+  movimientos: MovimientoEstadoCuenta[];
 };
 
 /** Un archivo descargado de la API, con el nombre que propone el backend. */

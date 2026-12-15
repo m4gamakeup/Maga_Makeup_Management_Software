@@ -1,4 +1,5 @@
-"""PDF del estado de cuenta (HU11, E2): la misma información que la pantalla.
+"""PDF del estado de cuenta (HU11 E2, HU15): la misma información que la pantalla, con la
+lista de movimientos por fecha (HU15) y el detalle de cada compra.
 
 Se arma con fpdf2 (Python puro, sin binarios del sistema) para poder generarlo en Vercel y
 reutilizarlo cuando HU12 envíe el estado de cuenta por WhatsApp. Recibe el `EstadoCuenta` ya
@@ -14,7 +15,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
-from backend.schemas.cartera import CompraEstadoCuenta, EstadoCuenta
+from backend.schemas.cartera import CompraEstadoCuenta, EstadoCuenta, MovimientoEstadoCuenta
 
 MARCA = "Maga Make Up"
 SUBMARCA = "Cuidado personal"
@@ -56,6 +57,8 @@ HORA_COLOMBIA = timezone(timedelta(hours=-5), "COT")
 FUENTE = "Helvetica"
 ANCHO_UTIL = 180  # A4 (210 mm) menos márgenes de 15 mm
 COLUMNAS = (98, 16, 33, 33)  # producto, cantidad, valor unitario, subtotal
+# HU15: fecha, movimiento, cargo, abono, saldo
+COLUMNAS_MOVIMIENTOS = (30, 72, 26, 26, 26)
 
 
 # --- Formatos (iguales a src/lib/formato.ts) -----------------------------------------------
@@ -143,6 +146,9 @@ def generar_pdf(estado: EstadoCuenta, comprimir: bool = True) -> bytes:
 
     _encabezado(pdf, estado)
     _resumen(pdf, estado)
+    if estado.movimientos:
+        _movimientos(pdf, estado.movimientos)
+        _subtitulo(pdf, "Detalle de compras")
     for compra in estado.compras:
         _compra(pdf, compra)
 
@@ -184,6 +190,62 @@ def _resumen(pdf: FPDF, estado: EstadoCuenta) -> None:
         _parrafo(pdf, SIN_MOVIMIENTOS)
     elif estado.situacion == "al_dia":
         _parrafo(pdf, AL_DIA)
+
+
+def concepto_movimiento(movimiento: MovimientoEstadoCuenta) -> str:
+    """Compra · pedido #12 / Cuota inicial · pedido #12 / Abono · Efectivo · pedido #12"""
+    pedido = f"pedido #{movimiento.pedido_id}"
+    if movimiento.tipo == "compra":
+        return f"Compra · {pedido}"
+    if movimiento.tipo == "cuota_inicial":
+        return f"Cuota inicial · {pedido}"
+    medio = MEDIOS.get(movimiento.medio or "", movimiento.medio or "")
+    return " · ".join(p for p in ("Abono", medio, pedido) if p)
+
+
+def _subtitulo(pdf: FPDF, texto: str) -> None:
+    if pdf.get_y() > pdf.h - 60:
+        pdf.add_page()
+    pdf.ln(3)
+    pdf.set_font(FUENTE, "B", 12)
+    pdf.set_text_color(*TEXTO)
+    pdf.cell(ANCHO_UTIL, 7, _texto(texto), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+
+def _movimientos(pdf: FPDF, movimientos: list[MovimientoEstadoCuenta]) -> None:
+    """HU15 E3: todos los movimientos por fecha, con el saldo después de cada uno."""
+    _subtitulo(pdf, "Movimientos")
+    encabezados = ("Fecha", "Movimiento", "Cargo", "Abono", "Saldo")
+
+    def encabezado() -> None:
+        pdf.set_font(FUENTE, size=8)
+        pdf.set_text_color(*SECUNDARIO)
+        pdf.set_fill_color(*FONDO_ENCABEZADO)
+        for i, (ancho, texto) in enumerate(zip(COLUMNAS_MOVIMIENTOS, encabezados, strict=True)):
+            pdf.cell(ancho, 6, texto, fill=True, align="L" if i < 2 else "R")
+        pdf.ln()
+
+    encabezado()
+    pdf.set_draw_color(*BORDE)
+    for movimiento in movimientos:
+        if pdf.get_y() + 6 > pdf.page_break_trigger:
+            pdf.add_page()
+            encabezado()
+        fecha = _en_colombia(movimiento.fecha)
+        celdas = (
+            f"{fecha.day} {MESES[fecha.month - 1][:3]} {fecha.year}",
+            concepto_movimiento(movimiento),
+            formatear_pesos(movimiento.cargo) if movimiento.cargo else "",
+            formatear_pesos(-movimiento.abono) if movimiento.abono else "",
+            formatear_pesos(movimiento.saldo),
+        )
+        for i, (ancho, texto) in enumerate(zip(COLUMNAS_MOVIMIENTOS, celdas, strict=True)):
+            pdf.set_font(FUENTE, "B" if i == 4 else "", 9)
+            pdf.set_text_color(*(TEXTO if i != 0 else SECUNDARIO))
+            pdf.cell(ancho, 6, _texto(texto), align="L" if i < 2 else "R")
+        pdf.ln()
+        pdf.line(pdf.l_margin, pdf.get_y(), pdf.l_margin + ANCHO_UTIL, pdf.get_y())
+    pdf.ln(2)
 
 
 def _compra(pdf: FPDF, compra: CompraEstadoCuenta) -> None:

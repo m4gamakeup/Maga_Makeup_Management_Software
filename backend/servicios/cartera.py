@@ -13,7 +13,13 @@ from sqlalchemy.orm import Session
 
 from backend.modelos import Cliente, Deuda, Pedido
 from backend.reglas.cartera import (
+    MOVIMIENTO_ABONO,
+    MOVIMIENTO_COMPRA,
+    MOVIMIENTO_CUOTA_INICIAL,
+    Movimiento,
+    es_cargo,
     genera_deuda,
+    movimientos_con_saldo,
     saldo_cliente,
     saldo_inicial,
     situacion_estado_cuenta,
@@ -27,6 +33,7 @@ from backend.schemas.cartera import (
     DeudaSalida,
     DeudasCliente,
     EstadoCuenta,
+    MovimientoEstadoCuenta,
 )
 from backend.schemas.pedidos import ClienteResumen, LineaSalida
 from backend.servicios.errores import NoEncontrado
@@ -135,8 +142,10 @@ def deudas_de_cliente(session: Session, cliente_id: int) -> DeudasCliente:
 def estado_de_cuenta(
     session: Session, cliente_id: int, ahora: datetime | None = None
 ) -> EstadoCuenta:
-    """Estado de cuenta del cliente (HU11, RN07): cada compra a crédito con su valor, la cuota
-    inicial, los abonos y su saldo, ordenadas por fecha de compra, y el saldo total pendiente.
+    """Estado de cuenta del cliente (HU11, HU15, RN07): cada compra a crédito con su valor, la
+    cuota inicial, los abonos y su saldo, ordenadas por fecha de compra; todos los movimientos
+    ordenados por fecha con el saldo después de cada uno, y el saldo total pendiente. Se arma
+    en cada consulta, así que una deuda o un abono nuevos aparecen solos (HU15).
 
     Cada compra trae sus abonos (HU14), del más antiguo al más reciente.
     """
@@ -154,7 +163,67 @@ def estado_de_cuenta(
         situacion=situacion_estado_cuenta(len(deudas), saldo_total),  # type: ignore[arg-type]
         saldo_total=saldo_total,
         compras=compras,
+        movimientos=_movimientos(compras, {d.id: d for d in deudas}),
     )
+
+
+def _movimientos(
+    compras: list[CompraEstadoCuenta], deudas: dict[int, Deuda]
+) -> list[MovimientoEstadoCuenta]:
+    """HU15: cada compra (cargo), su cuota inicial y sus abonos, ordenados por fecha con el
+    saldo después de cada uno (`movimientos_con_saldo`, RN07).
+
+    La cuota inicial se fecha cuando nació la deuda, que es justo cuando se registró su pago
+    (HU04, HU10); nunca antes de la compra.
+    """
+    todos: list[Movimiento] = []
+    for compra in compras:
+        fecha_compra = _en_utc(compra.fecha_compra)
+        todos.append(
+            Movimiento(
+                fecha_compra,
+                MOVIMIENTO_COMPRA,
+                compra.pedido_id,
+                compra.deuda_id,
+                compra.valor_compra,
+            )
+        )
+        if compra.cuota_inicial:
+            fecha_cuota = max(_en_utc(deudas[compra.deuda_id].creada_en), fecha_compra)
+            todos.append(
+                Movimiento(
+                    fecha_cuota,
+                    MOVIMIENTO_CUOTA_INICIAL,
+                    compra.pedido_id,
+                    compra.deuda_id,
+                    compra.cuota_inicial,
+                )
+            )
+        for abono in compra.abonos:
+            todos.append(
+                Movimiento(
+                    _en_utc(abono.fecha),
+                    MOVIMIENTO_ABONO,
+                    compra.pedido_id,
+                    compra.deuda_id,
+                    abono.valor,
+                    medio=abono.medio,
+                    id=abono.id,
+                )
+            )
+    return [
+        MovimientoEstadoCuenta(
+            fecha=m.fecha,
+            tipo=m.tipo,  # type: ignore[arg-type]
+            pedido_id=m.pedido_id,
+            deuda_id=m.deuda_id,
+            cargo=m.valor if es_cargo(m.tipo) else 0,
+            abono=0 if es_cargo(m.tipo) else m.valor,
+            saldo=saldo,
+            medio=m.medio,
+        )
+        for m, saldo in movimientos_con_saldo(todos)
+    ]
 
 
 def _en_utc(fecha: datetime) -> datetime:
