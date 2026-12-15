@@ -13,6 +13,7 @@ from backend.routers import (
     inicio,
     pedidos,
     productos,
+    proveedores,
 )
 from backend.routers.errores import registrar_manejadores
 
@@ -30,6 +31,7 @@ api.include_router(health.router)
 api.include_router(auth.router)
 api.include_router(clientes.router)
 api.include_router(productos.router)
+api.include_router(proveedores.router)
 api.include_router(pedidos.router)
 api.include_router(cartera.router)
 api.include_router(compras.router)

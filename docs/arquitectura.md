@@ -129,6 +129,15 @@ Vistas derivadas (no se guardan a mano, así se cumple RN07):
 - La respuesta de `POST /api/pedidos` incluye `requiere_cuota_inicial` (RN01).
 - La imagen del producto llega en base64 dentro del JSON (JPG, PNG o WebP de máximo 2 MB) para no agregar dependencias de formularios multipart. El backend la sube al bucket privado `productos` (necesita `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`); sin ellas, en local se guarda en `IMAGENES_DIR` y en Vercel responde `503`. El navegador la pide a `/api/productos/{id}/imagen`, que exige sesión.
 
+### Registrar proveedor (HU06)
+
+- Endpoints (`current_user`, los tres roles): `POST /api/proveedores` (201), `GET /api/proveedores/lista` (nombre, teléfono y cuántos productos ofrece), `GET /api/proveedores/{id}` (detalle con los productos y su precio) y `PUT /api/proveedores/{id}` (editar, decisión de boriss, 14 dic 2026). `GET /api/proveedores` (id y nombre para los selectores de Inventario) sigue igual en `routers/productos.py`.
+- Cuerpo de registrar y editar: `{ "nombre", "telefono", "productos": [{ "producto_id", "precio_compra" }] }`. `productos` es opcional (lista vacía).
+- **Teléfono** (`backend/reglas/proveedor.py`): se normaliza como el del cliente (quita espacios, puntos, guiones, paréntesis y +57) y debe ser celular de 10 dígitos que empieza por 3 o fijo de Medellín (604 + 7 dígitos). Es único: `409` con `campo: "telefono"`, el mensaje "Ya hay un proveedor registrado con ese teléfono: *Nombre*" y `existente_id` para abrirlo.
+- **Productos que ofrece**: son filas de `producto_proveedores` (no hay tabla nueva ni migración). Solo productos que existen, sin repetir y con precio de compra > 0. Se guardan en la **misma transacción** que el proveedor y se recalcula el precio de referencia de cada producto (el más alto).
+- **Editar**: actualiza el precio de los productos que siguen, agrega los nuevos y quita los demás. No deja quitar un producto si este proveedor es su único precio de compra (`422` en `productos`), porque un producto siempre tiene al menos uno.
+- Errores `422`: `nombre` ("Escribe el nombre del proveedor."), `telefono` ("Escribe el teléfono del proveedor." o el formato), `productos` (repetido, inexistente o único precio) y `precio_compra` de cada producto. Si faltan nombre y teléfono, llegan los dos.
+
 ### Calcular total (HU03)
 
 - `POST /api/pedidos/calculo` (`current_user`) recibe `{ "lineas": [{ "producto_id", "cantidad" }], "modalidad_pago": "contado" | "credito" | null }` y responde `{ "lineas": [{ "producto_id", "cantidad", "valor_unitario", "subtotal", "existencia", "disponible", "faltantes" }], "total", "requiere_cuota_inicial", "requiere_compra" }`. **No guarda nada.** Los campos de existencias son de HU02.

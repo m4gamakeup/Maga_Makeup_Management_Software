@@ -189,6 +189,36 @@ export type ProductoNuevo = {
 
 export type Proveedor = { id: Id; nombre: string };
 
+// --- HU06 · Proveedores -----------------------------------------------------------------
+
+/** Un producto que ofrece el proveedor y a qué precio se le compra. */
+export type ProductoOfrecido = { producto_id: Id; precio_compra: number | null };
+
+/** Registrar o editar un proveedor (HU06). Los productos son opcionales. */
+export type ProveedorNuevo = { nombre: string; telefono: string; productos: ProductoOfrecido[] };
+
+export type ProveedorEnLista = {
+  id: Id;
+  nombre: string;
+  telefono: string;
+  /** Cuántos productos ofrece. */
+  productos: number;
+};
+
+export type ProveedorDetalle = {
+  id: Id;
+  nombre: string;
+  telefono: string;
+  productos: {
+    producto_id: Id;
+    nombre: string;
+    marca: string;
+    peso: string | null;
+    precio_compra: number;
+    activo: boolean;
+  }[];
+};
+
 export type ClienteResumen = Pick<Cliente, "id" | "nombre" | "telefono">;
 
 export type PedidoNuevo = {
@@ -521,6 +551,15 @@ export const api = {
   ajustarExistencia: (id: Id, datos: AjusteNuevo) =>
     postJson<Producto>(`/productos/${encodeURIComponent(id)}/ajustes`, datos),
   proveedores: (init?: RequestInit) => request<Proveedor[]>("/proveedores", init),
+  /** HU06: todos los proveedores por nombre, con cuántos productos ofrecen. */
+  listaProveedores: (init?: RequestInit) =>
+    request<ProveedorEnLista[]>("/proveedores/lista", init),
+  proveedor: (id: Id, init?: RequestInit) =>
+    request<ProveedorDetalle>(`/proveedores/${encodeURIComponent(id)}`, init),
+  registrarProveedor: (datos: ProveedorNuevo) =>
+    postJson<ProveedorDetalle>("/proveedores", datos),
+  editarProveedor: (id: Id, datos: ProveedorNuevo) =>
+    postJson<ProveedorDetalle>(`/proveedores/${encodeURIComponent(id)}`, datos, "PUT"),
   /** Pedidos, el más reciente primero. Con `clienteId`, solo los de ese cliente (sección Clientes). */
   pedidos: (init?: RequestInit, clienteId?: Id) =>
     request<PedidoEnLista[]>(
