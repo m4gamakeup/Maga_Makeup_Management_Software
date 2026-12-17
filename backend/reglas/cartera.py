@@ -65,9 +65,11 @@ def valor_compra(valor_total: int, costo_envio: int = 0) -> int:
     return valor_total + costo_envio
 
 
-def situacion_estado_cuenta(cantidad_deudas: int, saldo_total: int) -> str:
-    """Cómo está el cliente según su estado de cuenta (HU11, E1, E3, E4)."""
-    if cantidad_deudas == 0:
+def situacion_estado_cuenta(cantidad_deudas: int, saldo_total: int, otros_pedidos: int = 0) -> str:
+    """Cómo está el cliente según su estado de cuenta (HU11, E1, E3, E4). `otros_pedidos`:
+    pedidos que no generaron deuda (contado o crédito en curso); con ellos el cliente ya tiene
+    estado de cuenta aunque no deba nada (decisión de Sergio, 17 dic 2026)."""
+    if cantidad_deudas == 0 and otros_pedidos == 0:
         return SIN_MOVIMIENTOS
     if saldo_total == 0:
         return AL_DIA
@@ -158,9 +160,23 @@ def cerrar_pedido_al_entregar(estado_deuda: str | None) -> bool:
 MOVIMIENTO_COMPRA = "compra"
 MOVIMIENTO_CUOTA_INICIAL = "cuota_inicial"
 MOVIMIENTO_ABONO = "abono"
+# Decisión de Sergio (17 dic 2026): el estado de cuenta es el registro de TODOS los pedidos del
+# cliente. Un pedido de contado ya pagado entra como compra (cargo) y su pago (abono) por el
+# mismo valor: el saldo sube y vuelve a bajar, así que no cambia lo que debe.
+MOVIMIENTO_COMPRA_CONTADO = "compra_contado"
+MOVIMIENTO_PAGO_CONTADO = "pago_contado"
 
-# Si dos movimientos tienen la misma fecha, primero la compra, luego su cuota, luego abonos.
-_ORDEN_MOVIMIENTO = {MOVIMIENTO_COMPRA: 0, MOVIMIENTO_CUOTA_INICIAL: 1, MOVIMIENTO_ABONO: 2}
+_CARGOS = frozenset({MOVIMIENTO_COMPRA, MOVIMIENTO_COMPRA_CONTADO})
+
+# Si dos movimientos tienen la misma fecha, primero la compra, luego su cuota o su pago, luego
+# los abonos.
+_ORDEN_MOVIMIENTO = {
+    MOVIMIENTO_COMPRA: 0,
+    MOVIMIENTO_COMPRA_CONTADO: 0,
+    MOVIMIENTO_CUOTA_INICIAL: 1,
+    MOVIMIENTO_PAGO_CONTADO: 1,
+    MOVIMIENTO_ABONO: 2,
+}
 
 
 @dataclass(frozen=True)
@@ -171,15 +187,16 @@ class Movimiento:
     fecha: datetime
     tipo: str
     pedido_id: int
-    deuda_id: int
+    deuda_id: int | None
     valor: int
     medio: str | None = None
     id: int = 0
 
 
 def es_cargo(tipo: str) -> bool:
-    """La compra es un cargo (sube el saldo); la cuota inicial y los abonos lo bajan."""
-    return tipo == MOVIMIENTO_COMPRA
+    """La compra (a crédito o de contado) es un cargo y sube el saldo; la cuota inicial, el pago
+    de contado y los abonos lo bajan."""
+    return tipo in _CARGOS
 
 
 def movimientos_con_saldo(movimientos: Iterable[Movimiento]) -> list[tuple[Movimiento, int]]:

@@ -97,9 +97,11 @@ def test_demo_deja_cada_escenario_de_hu10_y_hu11(admin: TestClient, db: Session)
     assert camila["situacion"] == "al_dia"
     assert [(c["estado"], c["saldo"]) for c in camila["compras"]] == [("cerrada", 0)]
 
-    # Valentina: E4 (sin movimientos), aunque tiene un pedido a crédito registrado.
+    # Valentina: crédito registrado sin deuda todavía. Desde el 17 dic 2026 (decisión de
+    # Sergio) el pedido aparece en curso, sin saldo.
     valentina = _estado_de_cuenta(admin, "3990000003")
-    assert valentina["situacion"] == "sin_movimientos"
+    assert valentina["situacion"] == "al_dia" and valentina["saldo_total"] == 0
+    assert len(valentina["pedidos_en_curso"]) == 1
 
     estados = dict(
         db.execute(

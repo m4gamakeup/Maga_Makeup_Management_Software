@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from backend.modelos import Cliente, DetallePedido, Deuda, Pedido, Producto
+from backend.modelos import Cliente, DetallePedido, Deuda, Pago, Pedido, Producto
 from backend.schemas.cartera import EstadoCuenta
 from backend.servicios.cartera import al_cambiar_estado
 from backend.servicios.estado_cuenta_pdf import (
@@ -134,18 +134,65 @@ def test_hu11_e1_muestra_cliente_compras_abonos_y_saldo(
     assert reciente["saldo"] == 108_000
 
 
-def test_hu11_e1_no_incluye_pedidos_de_contado_ni_deudas_de_otros_clientes(
+def test_hu11_e1_contado_sin_pagar_queda_en_curso_y_no_incluye_deudas_de_otros(
     contador: TestClient, db: Session, cliente, productos
 ):
+    """Decisión de Sergio (17 dic 2026): todos los pedidos quedan en el estado de cuenta. Uno de
+    contado sin pagar aparece en curso, sin sumar al saldo; las deudas de otros no aparecen."""
     labial, _ = productos
-    _pedido(db, cliente, [(labial, 2)], creado_en=HACE_UNA_SEMANA, modalidad_pago="contado")
+    pedido = _pedido(
+        db, cliente, [(labial, 2)], creado_en=HACE_UNA_SEMANA, modalidad_pago="contado"
+    )
     otro = _otro_cliente(db)
     _con_deuda(db, _pedido(db, otro, [(labial, 1)], creado_en=HACE_UNA_SEMANA), "entregado")
 
     estado = contador.get(f"/api/clientes/{cliente.id}/estado-de-cuenta").json()
 
-    assert estado["compras"] == []
-    assert estado["situacion"] == "sin_movimientos"
+    assert estado["compras"] == [] and estado["movimientos"] == []
+    assert estado["situacion"] == "al_dia" and estado["saldo_total"] == 0
+    [en_curso] = estado["pedidos_en_curso"]
+    assert en_curso["pedido_id"] == pedido.id
+    assert en_curso["modalidad_pago"] == "contado"
+    assert en_curso["estado_pago"] == "pendiente_de_pago"
+    assert en_curso["valor"] == 50_000
+    assert estado["pedidos_contado"] == 1
+
+
+def test_hu11_contado_pagado_entra_a_movimientos_sin_cambiar_el_saldo(
+    contador: TestClient, db: Session, cliente, productos
+):
+    """Decisión de Sergio (17 dic 2026): el pedido de contado pagado aparece como compra y su
+    pago por el mismo valor; el saldo final no cambia."""
+    labial, _ = productos
+    pedido = _pedido(
+        db, cliente, [(labial, 2)], creado_en=HACE_UNA_SEMANA, modalidad_pago="contado"
+    )
+    pedido.estado_pago = "pagado"
+    db.add(
+        Pago(
+            pedido_id=pedido.id,
+            tipo="contado",
+            valor=50_000,
+            fecha=HACE_UNA_SEMANA + timedelta(hours=1),
+            medio="transferencia_nequi",
+        )
+    )
+    db.commit()
+
+    estado = contador.get(f"/api/clientes/{cliente.id}/estado-de-cuenta").json()
+
+    assert estado["situacion"] == "al_dia" and estado["saldo_total"] == 0
+    assert estado["pedidos_en_curso"] == []
+    assert [(m["tipo"], m["cargo"], m["abono"], m["saldo"]) for m in estado["movimientos"]] == [
+        ("compra_contado", 50_000, 0, 50_000),
+        ("pago_contado", 0, 50_000, 0),
+    ]
+    assert estado["movimientos"][1]["medio"] == "transferencia_nequi"
+    assert estado["movimientos"][0]["deuda_id"] is None
+    pdf = contador.get(f"/api/clientes/{cliente.id}/estado-de-cuenta.pdf")
+    assert pdf.status_code == 200
+    texto = generar_pdf(EstadoCuenta(**estado), comprimir=False).decode("latin-1")
+    assert "Compra de contado" in texto and "Pago de contado" in texto
 
 
 def test_hu11_e1_la_duena_tambien_puede_consultarlo(

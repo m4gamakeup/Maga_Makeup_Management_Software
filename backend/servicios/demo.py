@@ -152,7 +152,7 @@ PEDIDOS = (
         (("base", 1),),
         "credito",
         2,
-        "Crédito registrado sin entregar: todavía no hay deuda, sin movimientos (HU11 E4)",
+        "Crédito registrado sin entregar: todavía no hay deuda; aparece como pedido en curso",
     ),
 )
 

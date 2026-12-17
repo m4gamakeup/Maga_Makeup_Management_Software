@@ -15,7 +15,13 @@ from datetime import UTC, datetime, timedelta, timezone
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
-from backend.schemas.cartera import CompraEstadoCuenta, EstadoCuenta, MovimientoEstadoCuenta
+from backend.schemas.cartera import (
+    CompraEstadoCuenta,
+    EstadoCuenta,
+    MovimientoEstadoCuenta,
+    PedidoEnCurso,
+)
+from backend.schemas.pedidos import LineaSalida
 
 MARCA = "Maga Make Up"
 SUBMARCA = "Cuidado personal"
@@ -148,9 +154,14 @@ def generar_pdf(estado: EstadoCuenta, comprimir: bool = True) -> bytes:
     _resumen(pdf, estado)
     if estado.movimientos:
         _movimientos(pdf, estado.movimientos)
-        _subtitulo(pdf, "Detalle de compras")
+    if estado.compras:
+        _subtitulo(pdf, "Detalle de compras a crédito")
     for compra in estado.compras:
         _compra(pdf, compra)
+    if estado.pedidos_en_curso:
+        _subtitulo(pdf, "Pedidos en curso (aún no suman al saldo)")
+    for pedido in estado.pedidos_en_curso:
+        _pedido_en_curso(pdf, pedido)
 
     return bytes(pdf.output())
 
@@ -197,10 +208,13 @@ def concepto_movimiento(movimiento: MovimientoEstadoCuenta) -> str:
     pedido = f"pedido #{movimiento.pedido_id}"
     if movimiento.tipo == "compra":
         return f"Compra · {pedido}"
+    if movimiento.tipo == "compra_contado":
+        return f"Compra de contado · {pedido}"
     if movimiento.tipo == "cuota_inicial":
         return f"Cuota inicial · {pedido}"
     medio = MEDIOS.get(movimiento.medio or "", movimiento.medio or "")
-    return " · ".join(p for p in ("Abono", medio, pedido) if p)
+    titulo = "Pago de contado" if movimiento.tipo == "pago_contado" else "Abono"
+    return " · ".join(p for p in (titulo, medio, pedido) if p)
 
 
 def _subtitulo(pdf: FPDF, texto: str) -> None:
@@ -269,7 +283,7 @@ def _compra(pdf: FPDF, compra: CompraEstadoCuenta) -> None:
         new_y=YPos.NEXT,
     )
 
-    _tabla_productos(pdf, compra)
+    _tabla_productos(pdf, compra.productos)
 
     pdf.ln(1)
     _fila_valor(pdf, "Productos", formatear_pesos(compra.valor_total))
@@ -290,7 +304,42 @@ def _compra(pdf: FPDF, compra: CompraEstadoCuenta) -> None:
     _linea(pdf)
 
 
-def _tabla_productos(pdf: FPDF, compra: CompraEstadoCuenta) -> None:
+def situacion_pedido(pedido: PedidoEnCurso) -> str:
+    """Por qué el pedido aún no suma al saldo (decisión de Sergio, 17 dic 2026)."""
+    if pedido.modalidad_pago == "contado":
+        return "Contado · pendiente de pago"
+    return "Crédito · aún sin deuda"
+
+
+def _pedido_en_curso(pdf: FPDF, pedido: PedidoEnCurso) -> None:
+    if pdf.get_y() > pdf.h - 60:
+        pdf.add_page()
+    pdf.ln(2)
+    pdf.set_font(FUENTE, "B", 11)
+    pdf.set_text_color(*TEXTO)
+    titulo = f"Pedido #{pedido.pedido_id} · {formatear_fecha(pedido.fecha)}"
+    pdf.cell(ANCHO_UTIL * 0.6, 7, _texto(titulo))
+    pdf.set_font(FUENTE, size=9)
+    pdf.set_text_color(*SECUNDARIO)
+    pdf.cell(
+        ANCHO_UTIL * 0.4,
+        7,
+        _texto(situacion_pedido(pedido)),
+        align="R",
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+    _tabla_productos(pdf, pedido.productos)
+    pdf.ln(1)
+    envio = pedido.valor - sum(linea.subtotal for linea in pedido.productos)
+    if envio > 0:
+        _fila_valor(pdf, "Envío", formatear_pesos(envio))
+    _fila_valor(pdf, "Valor del pedido", formatear_pesos(pedido.valor), negrita=True)
+    pdf.ln(2)
+    _linea(pdf)
+
+
+def _tabla_productos(pdf: FPDF, productos: list[LineaSalida]) -> None:
     pdf.set_font(FUENTE, size=8)
     pdf.set_text_color(*SECUNDARIO)
     pdf.set_fill_color(*FONDO_ENCABEZADO)
@@ -302,7 +351,7 @@ def _tabla_productos(pdf: FPDF, compra: CompraEstadoCuenta) -> None:
     pdf.set_font(FUENTE, size=9)
     pdf.set_text_color(*TEXTO)
     pdf.set_draw_color(*BORDE)
-    for linea in compra.productos:
+    for linea in productos:
         nombre = _texto(_producto(linea.nombre, linea.marca, linea.peso))
         alto = _alto_texto(pdf, COLUMNAS[0], nombre)
         if pdf.get_y() + alto > pdf.page_break_trigger:
