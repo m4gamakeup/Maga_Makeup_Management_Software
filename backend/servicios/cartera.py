@@ -12,13 +12,15 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.modelos import Cliente, Deuda, Pedido
+from backend.modelos import Cliente, Deuda, Pago, Pedido
 from backend.reglas.cartera import (
     ESTADO_ENTREGADO,
     ESTADO_PEDIDO_CERRADO,
     MOVIMIENTO_ABONO,
     MOVIMIENTO_COMPRA,
+    MOVIMIENTO_COMPRA_CONTADO,
     MOVIMIENTO_CUOTA_INICIAL,
+    MOVIMIENTO_PAGO_CONTADO,
     Movimiento,
     cerrar_pedido_al_entregar,
     es_cargo,
@@ -31,6 +33,7 @@ from backend.reglas.cartera import (
     valor_compra,
 )
 from backend.reglas.envio import envio_cargado_al_cliente
+from backend.reglas.pago import TIPO_CONTADO, valor_pago_contado
 from backend.schemas.cartera import (
     AbonoSalida,
     CompraEstadoCuenta,
@@ -40,6 +43,7 @@ from backend.schemas.cartera import (
     Deudor,
     EstadoCuenta,
     MovimientoEstadoCuenta,
+    PedidoEnCurso,
 )
 from backend.schemas.pedidos import ClienteResumen, LineaSalida
 from backend.servicios.errores import NoEncontrado
@@ -204,18 +208,70 @@ def estado_de_cuenta(
         (_compra(d, abonos[d.id]) for d in deudas), key=lambda c: _en_utc(c.fecha_compra)
     )
     saldo_total = _saldo_total(deudas)
+    contado_pagados, en_curso = _pedidos_sin_deuda(
+        session, cliente_id, {d.pedido_id for d in deudas}
+    )
     return EstadoCuenta(
         cliente=_cliente(cliente),
         fecha_consulta=(ahora or datetime.now(HORA_COLOMBIA)).astimezone(HORA_COLOMBIA),
-        situacion=situacion_estado_cuenta(len(deudas), saldo_total),  # type: ignore[arg-type]
+        situacion=situacion_estado_cuenta(  # type: ignore[arg-type]
+            len(deudas), saldo_total, len(contado_pagados) + len(en_curso)
+        ),
         saldo_total=saldo_total,
         compras=compras,
-        movimientos=_movimientos(compras, {d.id: d for d in deudas}),
+        movimientos=_movimientos(compras, {d.id: d for d in deudas}, contado_pagados),
+        pedidos_contado=len(contado_pagados)
+        + sum(1 for p in en_curso if p.modalidad_pago == "contado"),
+        pedidos_en_curso=en_curso,
     )
 
 
+def _pedidos_sin_deuda(
+    session: Session, cliente_id: int, con_deuda: set[int]
+) -> tuple[list[tuple[Pedido, Pago]], list[PedidoEnCurso]]:
+    """Decisión de Sergio (17 dic 2026): los pedidos del cliente que no generaron deuda. Los de
+    contado ya pagados (con su pago) van a los movimientos; el resto (contado sin pagar, crédito
+    antes de su deuda) se listan como pedidos en curso, sin sumar al saldo."""
+    pedidos = [
+        p
+        for p in session.scalars(
+            select(Pedido).where(Pedido.cliente_id == cliente_id).order_by(Pedido.creado_en)
+        ).unique()
+        if p.id not in con_deuda
+    ]
+    pagos = {
+        pago.pedido_id: pago
+        for pago in session.scalars(
+            select(Pago).where(
+                Pago.tipo == TIPO_CONTADO, Pago.pedido_id.in_([p.id for p in pedidos] or [0])
+            )
+        )
+    }
+    pagados: list[tuple[Pedido, Pago]] = []
+    en_curso: list[PedidoEnCurso] = []
+    for pedido in pedidos:
+        pago = pagos.get(pedido.id)
+        if pedido.modalidad_pago == "contado" and pago is not None:
+            pagados.append((pedido, pago))
+            continue
+        en_curso.append(
+            PedidoEnCurso(
+                pedido_id=pedido.id,
+                fecha=pedido.creado_en,
+                modalidad_pago=pedido.modalidad_pago,
+                estado=pedido.estado,
+                estado_pago=pedido.estado_pago,
+                valor=valor_pago_contado(pedido.total, pedido.costo_envio, _unidades(pedido)),
+                productos=_lineas(pedido),
+            )
+        )
+    return pagados, en_curso
+
+
 def _movimientos(
-    compras: list[CompraEstadoCuenta], deudas: dict[int, Deuda]
+    compras: list[CompraEstadoCuenta],
+    deudas: dict[int, Deuda],
+    contado_pagados: list[tuple[Pedido, Pago]] | None = None,
 ) -> list[MovimientoEstadoCuenta]:
     """HU15: cada compra (cargo), su cuota inicial y sus abonos, ordenados por fecha con el
     saldo después de cada uno (`movimientos_con_saldo`, RN07).
@@ -258,6 +314,24 @@ def _movimientos(
                     id=abono.id,
                 )
             )
+    # Contado pagado: la compra y su pago por el mismo valor (el saldo no cambia al final). El
+    # pago se fecha con lo que registró la Dueña, nunca antes de la compra.
+    for pedido, pago in contado_pagados or []:
+        fecha_compra = _en_utc(pedido.creado_en)
+        todos.append(
+            Movimiento(fecha_compra, MOVIMIENTO_COMPRA_CONTADO, pedido.id, None, pago.valor)
+        )
+        todos.append(
+            Movimiento(
+                max(_en_utc(pago.fecha), fecha_compra),
+                MOVIMIENTO_PAGO_CONTADO,
+                pedido.id,
+                None,
+                pago.valor,
+                medio=pago.medio,
+                id=pago.id,
+            )
+        )
     return [
         MovimientoEstadoCuenta(
             fecha=m.fecha,

@@ -22,6 +22,7 @@ import {
   type EstadoCuenta as Estado,
   type Id,
   type MovimientoEstadoCuenta,
+  type PedidoEnCurso,
 } from "@/lib/api";
 import {
   formatearFechaConAnio,
@@ -225,7 +226,7 @@ function Contenido({
         <Aviso
           icono={<ReceiptText className="size-8 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />}
           titulo="Sin movimientos"
-          texto="Este cliente no tiene compras a crédito ni deudas registradas, así que no hay estado de cuenta que mostrar o exportar."
+          texto="Este cliente no tiene pedidos registrados, así que no hay estado de cuenta que mostrar o exportar."
         />
       ) : (
         <>
@@ -244,6 +245,12 @@ function Contenido({
               <p className="mt-1.5 text-xs text-muted-foreground">
                 <span className="tabular-nums">{estado.compras.length}</span>{" "}
                 {estado.compras.length === 1 ? "compra a crédito" : "compras a crédito"}
+                {estado.pedidos_contado > 0 && (
+                  <>
+                    {" · "}
+                    <span className="tabular-nums">{estado.pedidos_contado}</span> de contado
+                  </>
+                )}
               </p>
             </div>
           </section>
@@ -256,7 +263,9 @@ function Contenido({
 
           <Movimientos movimientos={estado.movimientos} />
 
-          <h2 className="mt-8 font-serif text-[22px] font-semibold">Detalle de compras</h2>
+          {estado.compras.length > 0 && (
+            <h2 className="mt-8 font-serif text-[22px] font-semibold">Detalle de compras a crédito</h2>
+          )}
           <ol aria-label="Compras" className="mt-4 space-y-4">
             {estado.compras.map((compra) => (
               <Compra
@@ -270,6 +279,8 @@ function Contenido({
               />
             ))}
           </ol>
+
+          <PedidosEnCurso pedidos={estado.pedidos_en_curso} />
         </>
       )}
 
@@ -295,10 +306,12 @@ function Contenido({
 
 /** "Compra", "Cuota inicial" o "Abono · Nequi", siempre con su pedido (HU15). */
 function concepto(movimiento: MovimientoEstadoCuenta): string {
-  if (movimiento.tipo === "compra") return "Compra";
+  if (movimiento.tipo === "compra") return "Compra a crédito";
+  if (movimiento.tipo === "compra_contado") return "Compra de contado";
   if (movimiento.tipo === "cuota_inicial") return "Cuota inicial";
+  const titulo = movimiento.tipo === "pago_contado" ? "Pago de contado" : "Abono";
   const medio = movimiento.medio ? MEDIOS[movimiento.medio] ?? movimiento.medio : null;
-  return medio ? `Abono · ${medio}` : "Abono";
+  return medio ? `${titulo} · ${medio}` : titulo;
 }
 
 /**
@@ -314,7 +327,8 @@ function Movimientos({ movimientos }: { movimientos: MovimientoEstadoCuenta[] })
           Movimientos
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Compras, cuotas iniciales y abonos por fecha, con el saldo después de cada uno.
+          Compras a crédito y de contado, cuotas iniciales, pagos y abonos por fecha, con el saldo
+          después de cada uno.
         </p>
       </div>
 
@@ -381,6 +395,74 @@ function Movimientos({ movimientos }: { movimientos: MovimientoEstadoCuenta[] })
           </tbody>
         </table>
       </div>
+    </section>
+  );
+}
+
+/**
+ * Pedidos registrados que aún no suman al saldo (decisión de Sergio, 17 dic 2026): de contado
+ * sin pagar, o a crédito antes de generar su deuda. Quedan como registro del cliente.
+ */
+/** El envío a cargo del cliente: lo que el valor del pedido tiene por encima de sus productos. */
+function envioDe(pedido: PedidoEnCurso): number {
+  return pedido.valor - pedido.productos.reduce((suma, linea) => suma + linea.subtotal, 0);
+}
+
+function PedidosEnCurso({ pedidos }: { pedidos: PedidoEnCurso[] }) {
+  if (pedidos.length === 0) return null;
+  return (
+    <section aria-labelledby="titulo-en-curso" className="mt-8">
+      <h2 id="titulo-en-curso" className="font-serif text-[22px] font-semibold">
+        Pedidos en curso
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Aún no suman al saldo: los de contado esperan su pago y los de crédito todavía no generan
+        deuda.
+      </p>
+      <ol className="mt-4 space-y-4">
+        {pedidos.map((pedido) => (
+          <li key={pedido.pedido_id} className="rounded-xl bg-card p-4 shadow-card md:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-serif text-[19px] font-semibold">
+                <span className="tabular-nums">Pedido #{pedido.pedido_id}</span>
+                <span className="font-sans text-sm font-normal text-muted-foreground">
+                  {" "}
+                  ·{" "}
+                  <time dateTime={pedido.fecha} className="whitespace-nowrap tabular-nums">
+                    {formatearFechaConAnio(pedido.fecha)}
+                  </time>
+                </span>
+              </h3>
+              <span className="text-xs text-muted-foreground">
+                {pedido.modalidad_pago === "contado"
+                  ? "Contado · pendiente de pago"
+                  : "Crédito · aún sin deuda"}
+              </span>
+            </div>
+            <ul className="mt-3 space-y-1 text-sm">
+              {pedido.productos.map((linea) => (
+                <li key={linea.producto_id} className="flex items-start justify-between gap-3">
+                  <span className="min-w-0 break-words">
+                    {linea.nombre}{" "}
+                    <span className="tabular-nums text-muted-foreground">× {linea.cantidad}</span>
+                  </span>
+                  <span className="shrink-0 tabular-nums">{formatearPesos(linea.subtotal)}</span>
+                </li>
+              ))}
+            </ul>
+            {envioDe(pedido) > 0 && (
+              <p className="mt-1 flex justify-between gap-3 text-sm text-muted-foreground">
+                <span>Envío</span>
+                <span className="tabular-nums">{formatearPesos(envioDe(pedido))}</span>
+              </p>
+            )}
+            <p className="mt-3 flex justify-between gap-3 border-t border-border-soft pt-3 text-sm font-medium">
+              <span>Valor del pedido</span>
+              <span className="tabular-nums">{formatearPesos(pedido.valor)}</span>
+            </p>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

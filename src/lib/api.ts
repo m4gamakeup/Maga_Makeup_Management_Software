@@ -549,13 +549,26 @@ export type CompraEstadoCuenta = {
 /** HU15: una compra (cargo), la cuota inicial o un abono, con el saldo justo después (RN07). */
 export type MovimientoEstadoCuenta = {
   fecha: string;
-  tipo: "compra" | "cuota_inicial" | "abono";
+  tipo: "compra" | "cuota_inicial" | "abono" | "compra_contado" | "pago_contado";
   pedido_id: Id;
-  deuda_id: Id;
+  /** null en los pedidos de contado (no generan deuda). */
+  deuda_id: Id | null;
   cargo: number;
   abono: number;
   saldo: number;
   medio: string | null;
+};
+
+/** Un pedido registrado que aún no suma al saldo (decisión de Sergio, 17 dic 2026). */
+export type PedidoEnCurso = {
+  pedido_id: Id;
+  fecha: string;
+  modalidad_pago: "contado" | "credito";
+  estado: string;
+  estado_pago: string | null;
+  /** Total + envío a cargo del cliente (RN03). */
+  valor: number;
+  productos: Pedido["lineas"];
 };
 
 export type EstadoCuenta = {
@@ -566,6 +579,10 @@ export type EstadoCuenta = {
   compras: CompraEstadoCuenta[];
   /** HU15: todos los movimientos por fecha, el más antiguo primero. */
   movimientos: MovimientoEstadoCuenta[];
+  /** Pedidos de contado del cliente (pagados o no). Decisión de Sergio, 17 dic 2026. */
+  pedidos_contado: number;
+  /** Pedidos que aún no mueven el saldo: contado sin pagar o crédito sin deuda todavía. */
+  pedidos_en_curso: PedidoEnCurso[];
   /** HU12 E3: el último estado de cuenta enviado por WhatsApp (los fallidos no cuentan). */
   ultimo_envio?: UltimoEnvio | null;
 };

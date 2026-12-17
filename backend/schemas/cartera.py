@@ -150,7 +150,7 @@ class CompraEstadoCuenta(BaseModel):
     cerrada_en: datetime | None = None  # HU16 E6: cuándo se cerró la deuda
 
 
-TipoMovimiento = Literal["compra", "cuota_inicial", "abono"]
+TipoMovimiento = Literal["compra", "cuota_inicial", "abono", "compra_contado", "pago_contado"]
 
 
 class MovimientoEstadoCuenta(BaseModel):
@@ -160,11 +160,25 @@ class MovimientoEstadoCuenta(BaseModel):
     fecha: datetime
     tipo: TipoMovimiento
     pedido_id: int
-    deuda_id: int
-    cargo: int  # lo que sumó al saldo (solo la compra)
+    deuda_id: int | None  # None en los pedidos de contado (no generan deuda)
+    cargo: int  # lo que sumó al saldo (la compra, a crédito o de contado)
     abono: int  # lo que restó al saldo (cuota inicial y abonos)
     saldo: int
     medio: str | None = None
+
+
+class PedidoEnCurso(BaseModel):
+    """Un pedido del cliente que aún no mueve su saldo (decisión de Sergio, 17 dic 2026): de
+    contado sin pagar, o a crédito antes de generar su deuda (cuota inicial o entrega pendiente).
+    Aparece en el estado de cuenta como registro, sin sumar al saldo pendiente."""
+
+    pedido_id: int
+    fecha: datetime
+    modalidad_pago: str
+    estado: str
+    estado_pago: str | None
+    valor: int  # total + envío a cargo del cliente (RN03)
+    productos: list[LineaSalida]
 
 
 class EstadoCuenta(BaseModel):
@@ -177,5 +191,9 @@ class EstadoCuenta(BaseModel):
     saldo_total: int
     compras: list[CompraEstadoCuenta]
     movimientos: list[MovimientoEstadoCuenta] = []
+    # Decisión de Sergio (17 dic 2026): todos los pedidos quedan registrados. Los de contado
+    # pagados van en `movimientos`; los que aún no mueven el saldo, aquí.
+    pedidos_contado: int = 0
+    pedidos_en_curso: list[PedidoEnCurso] = []
     # HU12 E3: el último estado de cuenta enviado por WhatsApp (lo llena el router).
     ultimo_envio: UltimoEnvio | None = None
