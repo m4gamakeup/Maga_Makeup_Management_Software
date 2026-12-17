@@ -1,17 +1,17 @@
 # Graph Report - Maga_Makeup_Management_Software  (2026-12-17)
 
 ## Corpus Check
-- 256 files · ~140,444 words
+- 256 files · ~140,507 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: (none) 5, .mdc 1, .example 1)
 
 ## Summary
-- 3057 nodes · 8809 edges · 133 communities (113 shown, 20 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 312 edges (avg confidence: 0.94)
+- 3057 nodes · 8801 edges · 133 communities (114 shown, 19 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 307 edges (avg confidence: 0.94)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `de1e70f0`
+- Built from commit: `98bd2d0d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -135,7 +135,7 @@
 - webhook.py
 - registrar_compra
 - buscar_productos
-- WhatsAppDoble
+- test_whatsapp_ultramsg.py
 - ProveedorWhatsApp
 - Backlog por sprint
 
@@ -148,10 +148,12 @@
 6. `Nota()` - 45 edges
 7. `al_cambiar_estado()` - 44 edges
 8. `react` - 44 edges
-9. `User` - 43 edges
-10. `Producto` - 42 edges
+9. `Producto` - 42 edges
+10. `User` - 41 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `Decisión` --references--> `Id`  [INFERRED]
+  docs/decisiones/0004-ids-enteros.md → src/lib/api.ts
 - `6. Convenciones del código` --references--> `current_user()`  [INFERRED]
   AGENTS.md → backend/auth.py
 - `Stack y comandos` --references--> `current_user()`  [INFERRED]
@@ -160,13 +162,11 @@
   docs/arquitectura.md → backend/auth.py
 - `Lista de deudores (HU13)` --references--> `current_user()`  [INFERRED]
   docs/arquitectura.md → backend/auth.py
-- `Registrar proveedor (HU06)` --references--> `current_user()`  [INFERRED]
-  docs/arquitectura.md → backend/auth.py
 
 ## Import Cycles
 - None detected.
 
-## Communities (133 total, 20 thin omitted)
+## Communities (133 total, 19 thin omitted)
 
 ### Community 0 - "routers/clientes.py"
 Cohesion: 0.12
@@ -265,8 +265,8 @@ Cohesion: 0.14
 Nodes (19): devDependencies, concurrently@10.0.7, tailwindcss@4.3.3, @tailwindcss/turbopack@4.3.3, @types/node@^20, @types/react@^19, @types/react-dom@^19, typescript@^5 (+11 more)
 
 ### Community 24 - "test_whatsapp_ultramsg.py"
-Cohesion: 0.09
-Nodes (12): admin(), peticiones(), urlopen(), Respuesta, test_ultramsg_admin_alterna_entre_cloud_api_y_ultramsg(), test_ultramsg_datos_invalidos(), test_ultramsg_desde_variables_de_entorno(), test_ultramsg_instancia_con_o_sin_prefijo() (+4 more)
+Cohesion: 0.13
+Nodes (10): admin(), peticiones(), urlopen(), Respuesta, test_ultramsg_admin_alterna_entre_cloud_api_y_ultramsg(), test_ultramsg_datos_invalidos(), test_ultramsg_desde_variables_de_entorno(), test_ultramsg_quitar_token_guardado() (+2 more)
 
 ### Community 25 - "next"
 Cohesion: 0.09
@@ -513,8 +513,8 @@ Cohesion: 0.25
 Nodes (19): _cambiar(), _cuantas(), _pedido(), test_hu10_cliente_inexistente_responde_404(), test_hu10_deudas_exigen_sesion(), test_hu10_e1_credito_menor_100000_genera_deuda_al_entregar(), test_hu10_e1_credito_menor_100000_no_genera_deuda_antes_de_entregar(), test_hu10_e2_credito_desde_100000_genera_deuda_al_pagar_cuota() (+11 more)
 
 ### Community 100 - "ErrorWhatsApp"
-Cohesion: 0.16
-Nodes (10): _mensaje(), test_ultramsg_envia_el_pdf_con_el_texto_como_pie(), test_ultramsg_error_del_proveedor_se_informa_en_espanol(), test_ultramsg_probar_conexion(), test_ultramsg_probar_conexion_sin_vincular(), test_ultramsg_sin_credenciales_queda_en_modo_prueba(), ErrorWhatsApp, ResultadoEnvio (+2 more)
+Cohesion: 0.19
+Nodes (8): _mensaje(), test_ultramsg_envia_el_pdf_con_el_texto_como_pie(), test_ultramsg_error_del_proveedor_se_informa_en_espanol(), test_ultramsg_probar_conexion(), test_ultramsg_probar_conexion_sin_vincular(), test_ultramsg_sin_credenciales_queda_en_modo_prueba(), ClienteUltraMsg, _detalle_error()
 
 ### Community 101 - "logged_in_user"
 Cohesion: 0.13
@@ -537,8 +537,8 @@ Cohesion: 0.19
 Nodes (5): deudas_de_cliente(), estado_de_cuenta(), estado_de_cuenta_pdf(), lista_deudores(), listar_deudas()
 
 ### Community 106 - "test_hu12_enviar_estado_cuenta.py"
-Cohesion: 0.15
-Nodes (31): admin(), _clienta(), _deuda(), _estado(), _firmar(), laura(), test_hu12_admin_registra_la_conexion_sin_variables_de_entorno(), test_hu12_borrar_token_guardado() (+23 more)
+Cohesion: 0.14
+Nodes (32): admin(), _clienta(), _deuda(), _estado(), _firmar(), laura(), test_hu12_admin_registra_la_conexion_sin_variables_de_entorno(), test_hu12_borrar_token_guardado() (+24 more)
 
 ### Community 107 - "movimientos_con_saldo"
 Cohesion: 0.29
@@ -557,8 +557,8 @@ Cohesion: 0.09
 Nodes (16): cerrar_pedido_al_saldar(), saldo_cliente(), AbonoNuevo, AbonoRegistrado, AbonoSalida, DeudaEnLista, Deudor, MovimientoEstadoCuenta (+8 more)
 
 ### Community 111 - "ClienteWhatsApp"
-Cohesion: 0.23
-Nodes (3): test_hu12_sin_credenciales_el_cliente_real_simula(), ClienteWhatsApp, _detalle_error()
+Cohesion: 0.17
+Nodes (5): test_hu12_sin_credenciales_el_cliente_real_simula(), WhatsAppDoble, ClienteWhatsApp, ErrorWhatsApp, ResultadoEnvio
 
 ### Community 112 - "Conflicto"
 Cohesion: 0.19
@@ -616,29 +616,33 @@ Nodes (4): _error(), firma_valida(), recibir(), verificar()
 Cohesion: 0.22
 Nodes (4): listar_compras(), registrar_compra(), registrar_llegada(), ver_compra()
 
+### Community 129 - "test_whatsapp_ultramsg.py"
+Cohesion: 0.15
+Nodes (3): test_ultramsg_instancia_con_o_sin_prefijo(), _detalle_error(), normalizar_instancia()
+
 ### Community 132 - "Backlog por sprint"
 Cohesion: 0.40
 Nodes (5): Backlog por sprint, Fuera del backlog actual, Sprint 1 · 27 nov – 2 dic 2026, Sprint 2 · 3 – 9 dic 2026, Sprint 3 · 10 – 15 dic 2026
 
 ## Knowledge Gaps
-- **4 isolated node(s):** `maga-makeup-api`, `ADR-0002`, `ADR-0003`, `ADR-0003`
+- **4 isolated node(s):** `ADR-0002`, `ADR-0003`, `maga-makeup-api`, `ADR-0003`
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1047 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **20 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **19 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Estados del pedido` connect `servicios/inicio.py` to `Modelo de datos (propuesta inicial)`?**
-  _High betweenness centrality (0.283) - this node is a cross-community bridge._
+  _High betweenness centrality (0.266) - this node is a cross-community bridge._
 - **Are the 4 inferred relationships involving `error()` (e.g. with `login()` and `update_password()`) actually correct?**
   _`error()` has 4 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `maga-makeup-api`, `ADR-0002`, `ADR-0003` to the rest of the system?**
+- **What connects `ADR-0002`, `ADR-0003`, `maga-makeup-api` to the rest of the system?**
   _4 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `routers/clientes.py` be split into smaller, more focused modules?**
   _Cohesion score 0.11746031746031746 - nodes in this community are weakly interconnected._
 - **Why does `BadgeCompra()` connect `lista-compras.tsx` to `Guía de diseño de la interfaz`, `servicios/inicio.py`, `formulario.tsx`, `cn`?**
-  _High betweenness centrality (0.280) - this node is a cross-community bridge._
+  _High betweenness centrality (0.265) - this node is a cross-community bridge._
 - **Should `servicios/compras.py` be split into smaller, more focused modules?**
   _Cohesion score 0.051685393258426963 - nodes in this community are weakly interconnected._
 - **Why does `Estados de la compra` connect `servicios/inicio.py` to `lista-compras.tsx`?**
-  _High betweenness centrality (0.279) - this node is a cross-community bridge._
+  _High betweenness centrality (0.264) - this node is a cross-community bridge._

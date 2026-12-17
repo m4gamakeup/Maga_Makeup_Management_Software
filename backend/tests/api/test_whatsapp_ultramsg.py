@@ -73,7 +73,14 @@ def peticiones(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     guardadas: list[dict[str, Any]] = []
 
     def urlopen(req: urllib.request.Request, timeout: int = 0) -> Respuesta:
-        guardadas.append({"url": req.full_url, "metodo": req.get_method(), "datos": req.data})
+        guardadas.append(
+            {
+                "url": req.full_url,
+                "metodo": req.get_method(),
+                "datos": req.data,
+                "agente": req.get_header("User-agent"),
+            }
+        )
         respuestas = guardadas_respuestas or [{"sent": "true", "message": "ok", "id": 77}]
         return Respuesta(json.dumps(respuestas.pop(0)).encode())
 
@@ -117,6 +124,8 @@ def test_ultramsg_envia_el_pdf_con_el_texto_como_pie(peticiones):
     peticion = peticiones[1]
     assert peticion["url"] == "https://api.ultramsg.com/instance12345/messages/document"
     assert peticion["metodo"] == "POST"
+    # Cloudflare responde 403 "error code: 1010" al agente por defecto de urllib.
+    assert peticion["agente"] and "Python-urllib" not in peticion["agente"]
     datos = urllib.parse.parse_qs(peticion["datos"].decode())
     assert datos["token"] == [TOKEN]
     assert datos["to"] == ["+573005550112"]
