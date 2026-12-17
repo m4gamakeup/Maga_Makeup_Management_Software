@@ -23,6 +23,9 @@ BASE_URL = "https://api.ultramsg.com"
 TIMEOUT_SEGUNDOS = 30
 LIMITE_CAPTION = 1024  # UltraMsg corta el pie del documento en 1024 caracteres
 ESTADO_CONECTADO = "authenticated"
+# Cloudflare, delante de api.ultramsg.com, rechaza con 403 "error code: 1010" el agente por
+# defecto de urllib ("Python-urllib/3.x"). Se envía uno propio, como cualquier cliente HTTP.
+USER_AGENT = "Mozilla/5.0 (compatible; MagaMakeUp/1.0; +https://maga-makeup.vercel.app)"
 
 
 def normalizar_instancia(instancia: str) -> str:
@@ -66,6 +69,8 @@ class ClienteUltraMsg:
         return f"{BASE_URL}/{urllib.parse.quote(self.instance_id)}/{ruta}"
 
     def _peticion(self, req: urllib.request.Request) -> dict[str, Any]:
+        req.add_header("User-Agent", USER_AGENT)
+        req.add_header("Accept", "application/json")
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT_SEGUNDOS) as resp:  # noqa: S310
                 cuerpo = resp.read().decode("utf-8", errors="replace")
