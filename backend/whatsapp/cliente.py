@@ -11,7 +11,7 @@ import urllib.error
 import urllib.request
 import uuid
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol
 
 from fastapi import Depends
 from sqlalchemy.orm import Session
@@ -43,7 +43,28 @@ def _detalle_error(cuerpo: str) -> str:
     return str(detalle)[:300]
 
 
+class ProveedorWhatsApp(Protocol):
+    """Lo que el resto del sistema usa de un proveedor de WhatsApp: la Cloud API de Meta
+    (`ClienteWhatsApp`) o UltraMsg (`backend/whatsapp/ultramsg.py`)."""
+
+    proveedor: str
+
+    @property
+    def configurado(self) -> bool: ...
+
+    @property
+    def modo_prueba(self) -> bool: ...
+
+    def enviar_documento(
+        self, telefono_e164: str, pdf: bytes, nombre_archivo: str, plantilla: dict[str, Any]
+    ) -> ResultadoEnvio: ...
+
+    def probar_conexion(self) -> str: ...
+
+
 class ClienteWhatsApp:
+    proveedor = "cloud_api"
+
     def __init__(
         self,
         access_token: str,
@@ -156,9 +177,16 @@ class ClienteWhatsApp:
 
 def get_whatsapp_client(
     session: Annotated[Session, Depends(get_session)],
-) -> ClienteWhatsApp:
-    """Con lo que registró el Administrador en Configuración o, si falta, con el entorno."""
+) -> ProveedorWhatsApp:
+    """El proveedor elegido (Cloud API o UltraMsg) con lo que registró el Administrador en
+    Configuración o, si falta, con el entorno."""
     c = credenciales.cargar(session)
+    if c.proveedor == credenciales.ULTRAMSG:
+        from backend.whatsapp.ultramsg import ClienteUltraMsg  # evita el import circular
+
+        return ClienteUltraMsg(
+            instance_id=c.ultramsg_instance_id, token=c.ultramsg_token, modo_prueba=c.modo_prueba
+        )
     return ClienteWhatsApp(
         access_token=c.access_token,
         phone_number_id=c.phone_number_id,

@@ -74,7 +74,7 @@ Antes de dar una tarea por terminada, corre el lint, el typecheck y las pruebas 
 
 ## WhatsApp
 
-Se usa la **Cloud API de Meta** para estados de cuenta y notificaciones de pedido ([ADR 0002](docs/decisiones/0002-whatsapp-cloud-api.md)). Todo pasa por `backend/whatsapp/`; ningún otro módulo llama a Meta. Solo se envían **plantillas aprobadas** de categoría utilidad. Las pruebas nunca llaman a Meta: usan un doble de `backend/whatsapp/cliente.py`. No envíes mensajes a teléfonos reales desde desarrollo.
+Se usa la **Cloud API de Meta** para estados de cuenta y notificaciones de pedido ([ADR 0002](docs/decisiones/0002-whatsapp-cloud-api.md)). Todo pasa por `backend/whatsapp/`; ningún otro módulo llama a Meta. Solo se envían **plantillas aprobadas** de categoría utilidad. **Proveedor alterno (16 dic 2026):** mientras la cuenta de Meta no esté lista, el Administrador puede alternar en Configuración a **UltraMsg** (`backend/whatsapp/ultramsg.py`), que envía el mismo texto de la plantilla con el PDF, sin aprobación de Meta; la Cloud API no se borra. Las pruebas nunca llaman a Meta ni a UltraMsg: usan un doble de `backend/whatsapp/cliente.py` o de `urlopen`. No envíes mensajes a teléfonos reales desde desarrollo.
 
 ## Convenciones
 

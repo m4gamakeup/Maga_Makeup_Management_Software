@@ -45,7 +45,7 @@ from backend.servicios.estado_cuenta_pdf import (
     nombre_archivo,
 )
 from backend.whatsapp import credenciales, plantillas
-from backend.whatsapp.cliente import ClienteWhatsApp, ErrorWhatsApp
+from backend.whatsapp.cliente import ErrorWhatsApp, ProveedorWhatsApp
 
 CLIENTE_NO_EXISTE = "El cliente no existe."
 SIN_SALDO = "El cliente no tiene saldo pendiente: no se le envía estado de cuenta."
@@ -112,7 +112,7 @@ def ultimos_envios(session: Session) -> dict[int, datetime]:
 
 def _enviar(
     session: Session,
-    whatsapp: ClienteWhatsApp,
+    whatsapp: ProveedorWhatsApp,
     cliente: Cliente,
     tipo: str,
     usuario_id: int | None,
@@ -159,7 +159,7 @@ def _usuario_id(session: Session, documento: str) -> int | None:
 
 def enviar_a_cliente(
     session: Session,
-    whatsapp: ClienteWhatsApp,
+    whatsapp: ProveedorWhatsApp,
     cliente_id: int,
     documento_usuario: str,
     ahora: datetime | None = None,
@@ -203,7 +203,7 @@ def _inicio_dia_cobro(ahora: datetime) -> datetime:
 
 def enviar_quincena(
     session: Session,
-    whatsapp: ClienteWhatsApp,
+    whatsapp: ProveedorWhatsApp,
     documento_usuario: str,
     ahora: datetime | None = None,
 ) -> ResultadoQuincena:
@@ -280,7 +280,7 @@ def envios_fallidos(session: Session, ahora: datetime | None = None) -> int:
 
 
 def resumen(
-    session: Session, whatsapp: ClienteWhatsApp, ahora: datetime | None = None
+    session: Session, whatsapp: ProveedorWhatsApp, ahora: datetime | None = None
 ) -> ResumenEnvios:
     ahora = _ahora(ahora)
     no_aceptan = []
@@ -337,9 +337,13 @@ def ultimo_evento_webhook(session: Session) -> datetime | None:
 def estado_whatsapp(session: Session) -> EstadoWhatsApp:
     c = credenciales.cargar(session)
     f = credenciales.fila(session)
+    if c.proveedor == credenciales.ULTRAMSG:
+        configurado = bool(c.ultramsg_instance_id and c.ultramsg_token)
+    else:
+        configurado = bool(c.access_token and c.phone_number_id)
     return EstadoWhatsApp(
-        configurado=bool(c.access_token and c.phone_number_id),
-        modo_prueba=c.modo_prueba or not (c.access_token and c.phone_number_id),
+        configurado=configurado,
+        modo_prueba=c.modo_prueba or not configurado,
         modo_prueba_guardado=bool(f and f.modo_prueba),
         modo_prueba_entorno=get_settings().whatsapp_test_mode,
         phone_number_id=c.phone_number_id,
@@ -355,6 +359,11 @@ def estado_whatsapp(session: Session) -> EstadoWhatsApp:
         actualizado_en=_utc(f.actualizado_en) if f and f.actualizado_en else None,
         envios_fallidos_15_dias=envios_fallidos(session),
         ultimo_evento_webhook=ultimo_evento_webhook(session),
+        proveedor=c.proveedor,  # type: ignore[arg-type]
+        proveedor_origen=c.proveedor_origen,  # type: ignore[arg-type]
+        ultramsg_instance_id=c.ultramsg_instance_id,
+        ultramsg_token_configurado=bool(c.ultramsg_token),
+        ultramsg_token_final=c.ultramsg_token_final,
     )
 
 

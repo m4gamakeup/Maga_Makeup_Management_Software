@@ -17,6 +17,9 @@ from backend.modelos import ConfigWhatsApp
 
 FILA = 1
 VERSION_POR_DEFECTO = "v26.0"
+CLOUD_API = "cloud_api"
+ULTRAMSG = "ultramsg"
+PROVEEDORES = (CLOUD_API, ULTRAMSG)
 
 
 def _fernet() -> Fernet:
@@ -55,6 +58,12 @@ class Credenciales:
     # De dónde salió cada dato: "app" (Configuración), "entorno" (Vercel) o "" (falta).
     origen: dict[str, str]
     token_final: str  # últimos 4 caracteres del token, para reconocerlo sin mostrarlo
+    # Proveedor elegido (Configuración gana; luego WHATSAPP_PROVIDER; si no, la Cloud API).
+    proveedor: str = CLOUD_API
+    proveedor_origen: str = ""  # "app", "entorno" o "" (por defecto)
+    ultramsg_instance_id: str = ""
+    ultramsg_token: str = ""
+    ultramsg_token_final: str = ""
 
 
 def fila(session: Session) -> ConfigWhatsApp | None:
@@ -72,6 +81,8 @@ def cargar(session: Session | None) -> Credenciales:
         "app_id": (f.app_id or "") if f else "",
         "app_secret": descifrar(f.app_secret_cifrado) if f else "",
         "verify_token": descifrar(f.verify_token_cifrado) if f else "",
+        "ultramsg_instance_id": (f.ultramsg_instance_id or "") if f else "",
+        "ultramsg_token": descifrar(f.ultramsg_token_cifrado) if f else "",
     }
     entorno = {
         "access_token": s.whatsapp_access_token,
@@ -80,6 +91,8 @@ def cargar(session: Session | None) -> Credenciales:
         "app_id": s.whatsapp_app_id,
         "app_secret": s.whatsapp_app_secret,
         "verify_token": s.whatsapp_verify_token,
+        "ultramsg_instance_id": s.ultramsg_instance_id,
+        "ultramsg_token": s.ultramsg_token,
     }
     valores: dict[str, str] = {}
     origen: dict[str, str] = {}
@@ -91,8 +104,17 @@ def cargar(session: Session | None) -> Credenciales:
         else:
             valores[campo], origen[campo] = "", ""
     token = valores["access_token"]
+    proveedor, proveedor_origen = _proveedor(f.proveedor if f else None, s.whatsapp_provider)
+    ultramsg_final = (
+        (f.ultramsg_token_final or "")
+        if f and origen["ultramsg_token"] == "app"
+        else valores["ultramsg_token"][-4:]
+    )
     return Credenciales(
         **valores,
+        proveedor=proveedor,
+        proveedor_origen=proveedor_origen,
+        ultramsg_token_final=ultramsg_final,
         api_version=(f.api_version if f and f.api_version else s.whatsapp_api_version)
         or VERSION_POR_DEFECTO,
         modo_prueba=s.whatsapp_test_mode or bool(f and f.modo_prueba),
@@ -101,6 +123,16 @@ def cargar(session: Session | None) -> Credenciales:
             (f.access_token_final or "") if origen["access_token"] == "app" else token[-4:]
         ),
     )
+
+
+def _proveedor(guardado: str | None, entorno: str) -> tuple[str, str]:
+    """El proveedor vigente y de dónde sale. Un valor desconocido en el entorno se ignora."""
+    if guardado in PROVEEDORES:
+        return guardado, "app"
+    valor = (entorno or "").strip().lower()
+    if valor in PROVEEDORES:
+        return valor, "entorno"
+    return CLOUD_API, ""
 
 
 def guardar(
@@ -115,6 +147,9 @@ def guardar(
     app_secret: str | None,
     verify_token: str | None,
     modo_prueba: bool,
+    proveedor: str | None = None,
+    ultramsg_instance_id: str | None = None,
+    ultramsg_token: str | None = None,
 ) -> ConfigWhatsApp:
     """Guarda lo que escribió el Administrador. Un secreto en blanco conserva el anterior; los
     datos visibles se reemplazan tal cual (en blanco = usar el del entorno)."""
@@ -134,6 +169,13 @@ def guardar(
     if verify_token:
         f.verify_token_cifrado = cifrar(verify_token)
     f.modo_prueba = modo_prueba
+    if proveedor is not None:
+        f.proveedor = proveedor if proveedor in PROVEEDORES else None
+    if ultramsg_instance_id is not None:
+        f.ultramsg_instance_id = ultramsg_instance_id or None
+    if ultramsg_token:
+        f.ultramsg_token_cifrado = cifrar(ultramsg_token)
+        f.ultramsg_token_final = ultramsg_token[-4:]
     f.actualizado_por = usuario_id
     f.actualizado_en = datetime.now(UTC)
     session.commit()
@@ -152,4 +194,7 @@ def borrar_secreto(session: Session, campo: str) -> None:
         f.app_secret_cifrado = None
     elif campo == "verify_token":
         f.verify_token_cifrado = None
+    elif campo == "ultramsg_token":
+        f.ultramsg_token_cifrado = None
+        f.ultramsg_token_final = None
     session.commit()

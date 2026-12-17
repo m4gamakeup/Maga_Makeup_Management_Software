@@ -144,9 +144,8 @@ export function EnviosWhatsApp() {
         <div className="mt-8 space-y-6">
           {carga.resumen.modo_prueba && (
             <Nota tono="advertencia">
-              Modo de prueba: WhatsApp aún no está conectado con Meta. Los
-              envíos quedan registrados como prueba y a los clientes no les
-              llega nada.
+              Modo de prueba: WhatsApp aún no está conectado. Los envíos quedan
+              registrados como prueba y a los clientes no les llega nada.
             </Nota>
           )}
 
@@ -274,7 +273,9 @@ function Resultado({ resultado }: { resultado: ResultadoQuincena }) {
         <Nota tono="error">
           No se pudo enviar a{" "}
           {resultado.fallidos
-            .map((f) => `${f.cliente.nombre} (${f.error ?? "error de Meta"})`)
+            .map(
+              (f) => `${f.cliente.nombre} (${f.error ?? "error de WhatsApp"})`,
+            )
             .join("; ")}
           . Vuelve a enviar para reintentar solo a quienes fallaron.
         </Nota>

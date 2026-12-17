@@ -636,7 +636,17 @@ export type EstadoWhatsApp = {
   actualizado_en: string | null;
   envios_fallidos_15_dias: number;
   ultimo_evento_webhook: string | null;
+  /** Proveedor vigente: Cloud API de Meta o UltraMsg (se alterna en Configuración). */
+  proveedor: ProveedorWhatsApp;
+  /** "app" si se eligió en Configuración, "entorno" si sale de WHATSAPP_PROVIDER. */
+  proveedor_origen: "app" | "entorno" | "";
+  ultramsg_instance_id: string;
+  ultramsg_token_configurado: boolean;
+  /** Últimos 4 caracteres del token de UltraMsg. */
+  ultramsg_token_final: string;
 };
+
+export type ProveedorWhatsApp = "cloud_api" | "ultramsg";
 
 /** Lo que escribe el Administrador. Los secretos en blanco conservan el valor guardado. */
 export type ConexionWhatsAppNueva = {
@@ -648,9 +658,12 @@ export type ConexionWhatsAppNueva = {
   app_secret: string;
   verify_token: string;
   modo_prueba: boolean;
+  proveedor: ProveedorWhatsApp;
+  ultramsg_instance_id: string;
+  ultramsg_token: string;
 };
 
-export type SecretoWhatsApp = "access_token" | "app_secret" | "verify_token";
+export type SecretoWhatsApp = "access_token" | "app_secret" | "verify_token" | "ultramsg_token";
 
 export type PlantillaWhatsApp = {
   nombre: string;

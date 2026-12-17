@@ -38,7 +38,7 @@ Nunca marques una HU como "Implementada" ni cierres su issue: eso lo hace la per
 
 - Nunca escribas secretos en código, commits, PR, issues ni en el chat del agente: `DATABASE_URL`, `SESSION_SECRET`, `WHATSAPP_*`, claves de Supabase o tokens. Van solo en `.env.local` (ignorado por git) y en Vercel.
 - No pegues datos reales de clientes (nombres, teléfonos, deudas) en el chat del agente.
-- WhatsApp solo pasa por `backend/whatsapp/`, solo con plantillas aprobadas por Meta, y las pruebas usan un doble (nunca llaman a Meta). No envíes mensajes a teléfonos reales desde desarrollo.
+- WhatsApp solo pasa por `backend/whatsapp/` (Cloud API de Meta con plantillas aprobadas, o UltraMsg con el mismo texto, alternables en Configuración), y las pruebas usan un doble (nunca llaman a Meta ni a UltraMsg). No envíes mensajes a teléfonos reales desde desarrollo.
 - Falla cerrado: si faltan credenciales o un secreto (por ejemplo, la firma del webhook), el código debe rechazar o fallar, **nunca simular un éxito** ni aceptar la petición.
 - Cambios en login, roles, webhook o datos de clientes necesitan revisión de seguridad antes del PR.
 
