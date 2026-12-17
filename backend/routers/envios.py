@@ -50,7 +50,8 @@ def enviar_quincena(session: Sesion, whatsapp: WhatsApp, usuario: Usuario) -> Re
 def enviar_a_cliente(
     cliente_id: int, session: Sesion, whatsapp: WhatsApp, usuario: Usuario
 ) -> EnvioSalida:
-    """HU12 E2: estado de cuenta a un solo cliente. 409 si no tiene saldo o no acepta WhatsApp.
+    """HU12 E2: estado de cuenta a un solo cliente, con saldo o al día. 409 si nunca tuvo
+    movimientos o no acepta WhatsApp.
     Si Meta lo rechaza, responde 201 con `estado_entrega = failed` y el motivo en `error`."""
     return servicio.enviar_a_cliente(session, whatsapp, cliente_id, usuario.document)
 

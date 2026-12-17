@@ -42,6 +42,21 @@ def motivo_para_no_enviar(saldo: int, acepta_whatsapp: bool) -> str | None:
     return None
 
 
+MOTIVO_SIN_MOVIMIENTOS = "sin_movimientos"
+
+
+def motivo_para_no_enviar_a_uno(situacion: str, acepta_whatsapp: bool) -> str | None:
+    """HU12 E2, envío manual a un solo cliente. Decisión de Sergio (16 dic 2026): también se le
+    envía al cliente al día (saldo $0), para que tenga su paz y salvo; solo se bloquea si nunca
+    tuvo movimientos (el estado de cuenta saldría vacío) o si no acepta WhatsApp. El envío de la
+    quincena sigue saltando a los que están al día (E4)."""
+    if situacion == MOTIVO_SIN_MOVIMIENTOS:
+        return MOTIVO_SIN_MOVIMIENTOS
+    if not acepta_whatsapp:
+        return MOTIVO_NO_ACEPTA
+    return None
+
+
 def ultimo_dia_de_cobro(hoy: date) -> date:
     """RN06: el día de cobro más reciente (hoy incluido): el 15 o el último día del mes."""
     ultimo_del_mes = calendar.monthrange(hoy.year, hoy.month)[1]

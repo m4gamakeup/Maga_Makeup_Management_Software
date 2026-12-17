@@ -5,6 +5,7 @@ import pytest
 from backend.reglas.envios import (
     envio_quincenal_pendiente,
     motivo_para_no_enviar,
+    motivo_para_no_enviar_a_uno,
     nuevo_estado_entrega,
     telefono_e164,
     ultimo_dia_de_cobro,
@@ -57,3 +58,11 @@ def test_hu12_estado_de_entrega_no_retrocede():
     assert nuevo_estado_entrega("delivered", "failed") == "failed"
     assert nuevo_estado_entrega("failed", "read") == "failed"
     assert nuevo_estado_entrega("sent", "otro") == "sent"
+
+
+def test_hu12_e2_envio_a_uno_tambien_al_dia():
+    """Decisión de Sergio (16 dic 2026): el envío manual a un cliente sale aunque esté al día."""
+    assert motivo_para_no_enviar_a_uno("al_dia", True) is None
+    assert motivo_para_no_enviar_a_uno("con_saldo", True) is None
+    assert motivo_para_no_enviar_a_uno("sin_movimientos", True) == "sin_movimientos"
+    assert motivo_para_no_enviar_a_uno("al_dia", False) == "no_acepta_whatsapp"
