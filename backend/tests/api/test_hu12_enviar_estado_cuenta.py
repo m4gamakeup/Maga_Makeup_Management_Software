@@ -255,8 +255,28 @@ def test_hu12_e4_cliente_al_dia_no_recibe_estado_de_cuenta(
     cuerpo = contador.post("/api/envios/quincena").json()
     assert cuerpo == {"modo_prueba": False, "enviados": [], "fallidos": [], "omitidos": []}
     assert whatsapp.enviados == []
+
+
+def test_hu12_e2_envio_manual_a_cliente_al_dia(
+    contador: TestClient, db: Session, laura, productos, whatsapp
+):
+    """Decisión de Sergio (16 dic 2026): el envío a un solo cliente también sale si está al día."""
+    deuda = _deuda(db, laura, productos[0])
+    deuda.saldo = 0
+    deuda.estado = "cerrada"
+    db.commit()
+    respuesta = contador.post(f"/api/clientes/{laura.id}/envio-estado-de-cuenta")
+    assert respuesta.status_code == 201, respuesta.text
+    assert respuesta.json()["saldo_enviado"] == 0
+    [enviado] = whatsapp.enviados
+    assert enviado["telefono"] == "573005550112"
+
+
+def test_hu12_e2_cliente_sin_movimientos_da_conflicto(contador: TestClient, laura, whatsapp):
     respuesta = contador.post(f"/api/clientes/{laura.id}/envio-estado-de-cuenta")
     assert respuesta.status_code == 409
+    assert "no tiene compras ni abonos" in respuesta.text
+    assert whatsapp.enviados == []
 
 
 # --- Modo de prueba ----------------------------------------------------------------------

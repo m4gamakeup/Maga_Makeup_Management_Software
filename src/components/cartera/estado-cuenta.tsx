@@ -216,9 +216,7 @@ function Contenido({
               Registrar abono
             </button>
           )}
-          {estado.saldo_total > 0 && (
-            <EnviarWhatsApp clienteId={clienteId} onEnviado={onAbono} />
-          )}
+          {!sinMovimientos && <EnviarWhatsApp clienteId={clienteId} onEnviado={onAbono} />}
           <ExportarPdf clienteId={clienteId} deshabilitado={sinMovimientos} />
         </div>
       </div>
@@ -581,7 +579,8 @@ function ExportarPdf({ clienteId, deshabilitado }: { clienteId: Id; deshabilitad
   );
 }
 
-/** HU12 E2: envía el estado de cuenta en PDF por WhatsApp solo a este cliente. */
+/** HU12 E2: envía el estado de cuenta en PDF por WhatsApp solo a este cliente, con saldo o al día
+ * (decisión de Sergio, 16 dic 2026). */
 function EnviarWhatsApp({ clienteId, onEnviado }: { clienteId: Id; onEnviado: () => void }) {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -20,6 +20,7 @@ from backend.reglas.envios import (
     TIPO_QUINCENAL,
     envio_quincenal_pendiente,
     motivo_para_no_enviar,
+    motivo_para_no_enviar_a_uno,
     nuevo_estado_entrega,
     telefono_e164,
     ultimo_dia_de_cobro,
@@ -48,7 +49,7 @@ from backend.whatsapp import credenciales, plantillas
 from backend.whatsapp.cliente import ErrorWhatsApp, ProveedorWhatsApp
 
 CLIENTE_NO_EXISTE = "El cliente no existe."
-SIN_SALDO = "El cliente no tiene saldo pendiente: no se le envía estado de cuenta."
+SIN_MOVIMIENTOS = "El cliente no tiene compras ni abonos: no hay estado de cuenta para enviar."
 NO_ACEPTA = "El cliente no acepta mensajes por WhatsApp. Márcalo en sus datos si ya aceptó."
 LIMITE_HISTORIAL = 100
 DIAS_FALLIDOS = 15
@@ -164,18 +165,19 @@ def enviar_a_cliente(
     documento_usuario: str,
     ahora: datetime | None = None,
 ) -> EnvioSalida:
-    """HU12 E2: envía el estado de cuenta a un solo cliente con saldo. Si Meta lo rechaza, el
-    intento queda registrado como fallido y se devuelve con su motivo."""
+    """HU12 E2: envía el estado de cuenta a un solo cliente, con saldo o al día (decisión de
+    Sergio, 16 dic 2026). Si el proveedor lo rechaza, el intento queda registrado como fallido y
+    se devuelve con su motivo."""
     cliente = session.get(Cliente, cliente_id)
     if cliente is None:
         raise NoEncontrado(CLIENTE_NO_EXISTE)
     ahora = _ahora(ahora)
-    saldo = estado_de_cuenta(session, cliente.id, ahora).saldo_total
-    motivo = motivo_para_no_enviar(saldo, cliente.acepta_whatsapp)
+    situacion = estado_de_cuenta(session, cliente.id, ahora).situacion
+    motivo = motivo_para_no_enviar_a_uno(situacion, cliente.acepta_whatsapp)
     if motivo == MOTIVO_NO_ACEPTA:
         raise Conflicto("cliente", NO_ACEPTA)
     if motivo is not None:
-        raise Conflicto("cliente", SIN_SALDO)
+        raise Conflicto("cliente", SIN_MOVIMIENTOS)
     envio = _enviar(
         session, whatsapp, cliente, TIPO_INDIVIDUAL, _usuario_id(session, documento_usuario), ahora
     )
