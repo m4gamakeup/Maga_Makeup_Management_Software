@@ -64,6 +64,7 @@ class ResumenEnvios(BaseModel):
 
 
 OrigenDato = Literal["app", "entorno", ""]
+Proveedor = Literal["cloud_api", "ultramsg"]
 
 
 class EstadoWhatsApp(BaseModel):
@@ -87,6 +88,12 @@ class EstadoWhatsApp(BaseModel):
     actualizado_en: datetime | None
     envios_fallidos_15_dias: int
     ultimo_evento_webhook: datetime | None
+    # Proveedor vigente (decisión de Sergio, 16 dic 2026): la Cloud API o UltraMsg.
+    proveedor: Proveedor = "cloud_api"
+    proveedor_origen: OrigenDato = ""
+    ultramsg_instance_id: str = ""
+    ultramsg_token_configurado: bool = False
+    ultramsg_token_final: str = ""
 
 
 class ConfigWhatsAppNueva(BaseModel):
@@ -100,6 +107,20 @@ class ConfigWhatsAppNueva(BaseModel):
     app_secret: str = ""
     verify_token: str = ""
     modo_prueba: bool = False
+    # None conserva lo guardado (clientes viejos de la API que no envían estos campos).
+    proveedor: Proveedor | None = None
+    ultramsg_instance_id: str | None = None
+    ultramsg_token: str = ""
+
+    @field_validator("ultramsg_instance_id", mode="before")
+    @classmethod
+    def check_instancia(cls, valor: Any) -> str | None:
+        if valor is None:
+            return None
+        texto = str(valor).strip()
+        if texto and not re.fullmatch(r"(instance)?\d+", texto):
+            raise error("ultramsg_instance_id", "Escribe el ID de la instancia como instance12345.")
+        return texto
 
     @field_validator("phone_number_id", "business_account_id", "app_id", mode="before")
     @classmethod
@@ -117,7 +138,7 @@ class ConfigWhatsAppNueva(BaseModel):
             raise error("api_version", "Escribe la versión como v26.0.")
         return texto
 
-    @field_validator("access_token", "app_secret", "verify_token", mode="before")
+    @field_validator("access_token", "app_secret", "verify_token", "ultramsg_token", mode="before")
     @classmethod
     def check_secreto(cls, valor: Any, info: ValidationInfo) -> str:
         texto = (valor or "").strip()

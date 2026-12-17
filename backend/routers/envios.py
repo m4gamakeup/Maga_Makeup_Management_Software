@@ -20,13 +20,13 @@ from backend.schemas.envios import (
 )
 from backend.servicios import envios as servicio
 from backend.whatsapp import credenciales
-from backend.whatsapp.cliente import ClienteWhatsApp, ErrorWhatsApp, get_whatsapp_client
+from backend.whatsapp.cliente import ErrorWhatsApp, ProveedorWhatsApp, get_whatsapp_client
 
 router = APIRouter(tags=["envios"])
 
 Usuario = Annotated[CurrentUser, Depends(current_user)]
 Admin = Annotated[CurrentUser, Depends(require_role())]  # solo el Administrador
-WhatsApp = Annotated[ClienteWhatsApp, Depends(get_whatsapp_client)]
+WhatsApp = Annotated[ProveedorWhatsApp, Depends(get_whatsapp_client)]
 Sesion = Annotated[Session, Depends(get_session)]
 
 
@@ -71,7 +71,9 @@ def guardar_configuracion(
 
 @router.delete("/whatsapp/configuracion/{campo}", response_model=EstadoWhatsApp)
 def borrar_secreto(
-    campo: Literal["access_token", "app_secret", "verify_token"], session: Sesion, _: Admin
+    campo: Literal["access_token", "app_secret", "verify_token", "ultramsg_token"],
+    session: Sesion,
+    _: Admin,
 ) -> EstadoWhatsApp:
     """Quita un secreto guardado en la app (vuelve a usarse el de Vercel, si hay)."""
     credenciales.borrar_secreto(session, campo)
@@ -80,7 +82,8 @@ def borrar_secreto(
 
 @router.post("/whatsapp/probar", response_model=PruebaConexion)
 def probar_conexion(whatsapp: WhatsApp, _: Admin) -> PruebaConexion:
-    """Consulta el número en Meta. 502 con el error de Meta en español si falla."""
+    """Consulta el número en el proveedor elegido (Meta o UltraMsg). 502 con su error en español
+    si falla."""
     try:
         return PruebaConexion(numero=whatsapp.probar_conexion())
     except ErrorWhatsApp as error:

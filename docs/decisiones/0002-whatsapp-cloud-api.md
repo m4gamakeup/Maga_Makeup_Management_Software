@@ -67,6 +67,13 @@ Decisión de Sergio: el Administrador registra en *Configuración* el token, el 
 | `WHATSAPP_ENCRYPTION_KEY` | Llave Fernet para cifrar en la base lo que guarda el Administrador (opcional) |
 | `WHATSAPP_TEST_MODE` | `true`: nunca llama a Meta; los envíos se registran como simulados |
 | `WHATSAPP_APP_ID` | Solo para crear las plantillas (sube el PDF de ejemplo) |
+| `WHATSAPP_PROVIDER` | `cloud_api` (por defecto) o `ultramsg`. Lo elegido en Configuración manda |
+| `ULTRAMSG_INSTANCE_ID` | ID de la instancia de UltraMsg (`instance12345`) |
+| `ULTRAMSG_TOKEN` | Token de esa instancia |
+
+## Proveedor alterno: UltraMsg (16 dic 2026)
+
+Decisión de Sergio: la cuenta del portafolio de Meta no se pudo conectar a tiempo para la demostración de la Entrega 3. Se agrega **UltraMsg** (ultramsg.com) como segundo proveedor **sin borrar la Cloud API**: en *Configuración → Conexión* el Administrador elige el proveedor y puede volver a Meta cuando esté lista. UltraMsg envía el PDF del estado de cuenta (`/messages/document`, en base64) con el **mismo texto** de la plantilla, ya con los datos del cliente y el pie, como pie del documento (`plantillas.texto_libre`); no hay plantillas que aprobar. Las credenciales se guardan igual que las de Meta (token cifrado con Fernet, columnas nuevas de `config_whatsapp`) o salen de las variables de arriba. Limitaciones: UltraMsg vincula un WhatsApp normal escaneando un QR (no es la API oficial, puede desconectarse) y no tiene webhook conectado: los envíos quedan como *enviado* sin pasar a entregado o leído.
 
 ## Consecuencias
 

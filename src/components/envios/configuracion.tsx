@@ -16,6 +16,7 @@ import {
   type ConexionWhatsAppNueva,
   type EstadoWhatsApp,
   type PlantillaWhatsApp,
+  type ProveedorWhatsApp,
   type SecretoWhatsApp,
 } from "@/lib/api";
 import { formatearFechaHora } from "@/lib/formato";
@@ -32,20 +33,26 @@ import {
 } from "../formulario";
 import { useCurrentUser } from "../session-panel";
 
-type Pestana = "cloud_api" | "plantillas";
+type Pestana = "conexion" | "plantillas";
 type Carga =
   | { tipo: "cargando" }
   | { tipo: "listo"; estado: EstadoWhatsApp; plantillas: PlantillaWhatsApp[] }
   | { tipo: "error" };
 
+const NOMBRE_PROVEEDOR: Record<ProveedorWhatsApp, string> = {
+  cloud_api: "Cloud API de Meta",
+  ultramsg: "UltraMsg",
+};
+
 const PESTANAS: { valor: Pestana; texto: string }[] = [
-  { valor: "cloud_api", texto: "Cloud API" },
+  { valor: "conexion", texto: "Conexión" },
   { valor: "plantillas", texto: "Plantillas" },
 ];
 
 /**
- * Configuración (solo Administrador, docs/diseno.md): la conexión con la Cloud API de Meta y las
- * plantillas de WhatsApp (HU12, ADR 0002). El Administrador escribe aquí el token, los IDs y los
+ * Configuración (solo Administrador, docs/diseno.md): la conexión de WhatsApp y las plantillas
+ * (HU12, ADR 0002). El proveedor se alterna entre la Cloud API de Meta y UltraMsg (decisión de
+ * Sergio, 16 dic 2026); con UltraMsg el mismo texto sale sin plantillas aprobadas. El Administrador escribe aquí el token, los IDs y los
  * secretos (se guardan cifrados y nunca se vuelven a mostrar); Vercel queda de respaldo.
  */
 export function Configuracion() {
@@ -66,7 +73,7 @@ export function Configuracion() {
 }
 
 function PanelConfiguracion() {
-  const [pestana, setPestana] = useState<Pestana>("cloud_api");
+  const [pestana, setPestana] = useState<Pestana>("conexion");
   const [carga, setCarga] = useState<Carga>({ tipo: "cargando" });
   const [aviso, setAviso] = useState<string | null>(null);
   const [errorPrueba, setErrorPrueba] = useState<string | null>(null);
@@ -96,8 +103,12 @@ function PanelConfiguracion() {
     setErrorPrueba(null);
     try {
       const { numero } = await api.probarWhatsApp();
+      const nombre =
+        carga.tipo === "listo"
+          ? NOMBRE_PROVEEDOR[carga.estado.proveedor]
+          : "WhatsApp";
       setAviso(
-        `Conexión con Meta correcta${numero ? `: número ${numero}` : ""}.`,
+        `Conexión con ${nombre} correcta${numero ? `: número ${numero}` : ""}.`,
       );
     } catch (e) {
       setErrorPrueba(
@@ -177,7 +188,7 @@ function PanelConfiguracion() {
         </div>
       )}
 
-      {carga.tipo === "listo" && pestana === "cloud_api" && (
+      {carga.tipo === "listo" && pestana === "conexion" && (
         <div className="mt-6 space-y-6">
           <FormConexion
             estado={carga.estado}
@@ -189,39 +200,50 @@ function PanelConfiguracion() {
           <section className="space-y-5 rounded-xl bg-card p-5 shadow-card">
             <h2 className="font-serif text-xl font-semibold">Estado</h2>
             <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-              <Dato titulo="Webhook (pégalo en Meta)">
-                <span className="flex flex-wrap items-center gap-2">
-                  <code className="break-all font-mono text-[13px]">
-                    {carga.estado.webhook_ruta}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void navigator.clipboard
-                        ?.writeText(
-                          `${window.location.origin}${carga.estado.webhook_ruta}`,
-                        )
-                        .then(() => setAviso("Dirección del webhook copiada."))
-                    }
-                    className={cn(
-                      claseBoton.secundario,
-                      "h-8 px-2 text-[13px]",
-                    )}
-                  >
-                    <Copy
-                      className="size-3.5"
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                    />
-                    Copiar
-                  </button>
-                </span>
+              <Dato titulo="Proveedor en uso">
+                {NOMBRE_PROVEEDOR[carga.estado.proveedor]}
+                {carga.estado.proveedor_origen === "entorno" &&
+                  " (desde Vercel)"}
               </Dato>
-              <Dato titulo="Último aviso de Meta">
-                {carga.estado.ultimo_evento_webhook
-                  ? formatearFechaHora(carga.estado.ultimo_evento_webhook)
-                  : "Ninguno todavía"}
-              </Dato>
+              {carga.estado.proveedor === "cloud_api" && (
+                <Dato titulo="Webhook (pégalo en Meta)">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <code className="break-all font-mono text-[13px]">
+                      {carga.estado.webhook_ruta}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void navigator.clipboard
+                          ?.writeText(
+                            `${window.location.origin}${carga.estado.webhook_ruta}`,
+                          )
+                          .then(() =>
+                            setAviso("Dirección del webhook copiada."),
+                          )
+                      }
+                      className={cn(
+                        claseBoton.secundario,
+                        "h-8 px-2 text-[13px]",
+                      )}
+                    >
+                      <Copy
+                        className="size-3.5"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      Copiar
+                    </button>
+                  </span>
+                </Dato>
+              )}
+              {carga.estado.proveedor === "cloud_api" && (
+                <Dato titulo="Último aviso de Meta">
+                  {carga.estado.ultimo_evento_webhook
+                    ? formatearFechaHora(carga.estado.ultimo_evento_webhook)
+                    : "Ninguno todavía"}
+                </Dato>
+              )}
               <Dato titulo="Envíos fallidos (15 días)">
                 <Link
                   href="/envios"
@@ -256,11 +278,19 @@ function PanelConfiguracion() {
 
       {carga.tipo === "listo" && pestana === "plantillas" && (
         <section className="mt-6 space-y-4">
-          <Nota>
-            Las plantillas se crean en Meta con el script del repositorio y Meta
-            las aprueba como utilidad. Aquí se ve el texto exacto y qué dato va
-            en cada variable.
-          </Nota>
+          {carga.estado.proveedor === "ultramsg" ? (
+            <Nota>
+              Con UltraMsg no se usan plantillas de Meta: este mismo texto, con
+              los datos de cada cliente, sale como mensaje junto al PDF del
+              estado de cuenta.
+            </Nota>
+          ) : (
+            <Nota>
+              Las plantillas se crean en Meta con el script del repositorio y
+              Meta las aprueba como utilidad. Aquí se ve el texto exacto y qué
+              dato va en cada variable.
+            </Nota>
+          )}
           {carga.plantillas.map((p) => (
             <article
               key={p.nombre}
@@ -351,7 +381,14 @@ function FormConexion({
     app_secret: "",
     verify_token: "",
     modo_prueba: estado.modo_prueba_guardado,
+    proveedor: estado.proveedor,
+    ultramsg_instance_id:
+      estado.origen.ultramsg_instance_id === "app"
+        ? estado.ultramsg_instance_id
+        : "",
+    ultramsg_token: "",
   });
+  const esUltraMsg = datos.proveedor === "ultramsg";
   const [errores, setErrores] = useState<Errores>({});
   const [guardando, setGuardando] = useState(false);
 
@@ -375,8 +412,12 @@ function FormConexion({
         access_token: "",
         app_secret: "",
         verify_token: "",
+        ultramsg_token: "",
       }));
-      onGuardado(nuevo, "Conexión con WhatsApp guardada.");
+      onGuardado(
+        nuevo,
+        `Conexión guardada: WhatsApp sale por ${NOMBRE_PROVEEDOR[nuevo.proveedor]}.`,
+      );
     } catch (e) {
       setErrores(
         e instanceof ApiError && e.status === 422
@@ -415,111 +456,167 @@ function FormConexion({
     >
       <div>
         <h2 id="titulo-conexion" className="font-serif text-xl font-semibold">
-          Conexión con Meta
+          Conexión con WhatsApp
         </h2>
         <p className="mt-1 text-pretty text-sm text-muted-foreground">
-          Los datos salen de la app de Meta (WhatsApp → Configuración de la
-          API). El token y los secretos se guardan cifrados y no se vuelven a
-          mostrar.
+          {esUltraMsg
+            ? "Los datos salen del panel de UltraMsg (la instancia vinculada al WhatsApp que envía). El token se guarda cifrado y no se vuelve a mostrar."
+            : "Los datos salen de la app de Meta (WhatsApp → Configuración de la API). El token y los secretos se guardan cifrados y no se vuelven a mostrar."}
         </p>
       </div>
+
+      <fieldset>
+        <legend className="text-sm font-medium">Proveedor</legend>
+        <div
+          role="radiogroup"
+          className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:max-w-sm"
+        >
+          {(Object.keys(NOMBRE_PROVEEDOR) as ProveedorWhatsApp[]).map(
+            (valor) => (
+              <button
+                key={valor}
+                type="button"
+                role="radio"
+                aria-checked={datos.proveedor === valor}
+                onClick={() => cambiar("proveedor", valor)}
+                className={cn(
+                  "h-10 rounded-md px-2 text-sm font-medium transition-colors duration-150",
+                  datos.proveedor === valor
+                    ? "bg-card text-foreground shadow-card"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {valor === "cloud_api" ? "Cloud API" : "UltraMsg"}
+              </button>
+            ),
+          )}
+        </div>
+        {datos.proveedor !== estado.proveedor && (
+          <p className="mt-2 text-[13px] text-muted-foreground">
+            Guarda la conexión para empezar a enviar por{" "}
+            {NOMBRE_PROVEEDOR[datos.proveedor]}.
+          </p>
+        )}
+      </fieldset>
       {estado.modo_prueba && (
         <Nota tono="advertencia">
           Modo de prueba: los envíos se registran pero no salen hacia Meta ni
           llegan a los clientes.
-          {!estado.configurado && " Falta el token o el ID del número."}
+          {!estado.configurado &&
+            (estado.proveedor === "ultramsg"
+              ? " Falta el ID de la instancia o el token de UltraMsg."
+              : " Falta el token o el ID del número.")}
           {estado.modo_prueba_entorno &&
             " Lo fuerza WHATSAPP_TEST_MODE en Vercel."}
         </Nota>
       )}
       {errores.form && <Nota tono="error">{errores.form}</Nota>}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        {(
-          [
-            ["phone_number_id", "ID del número de teléfono"],
-            ["business_account_id", "ID de la cuenta de WhatsApp Business"],
-            ["app_id", "ID de la app (para crear plantillas)"],
-          ] as const
-        ).map(([campo, etiqueta]) => (
-          <Campo
-            key={campo}
-            id={`wa-${campo}`}
-            etiqueta={etiqueta}
-            error={errores[campo]}
-            ayuda={desdeVercel(campo)}
-          >
-            <input
-              {...propsError(`wa-${campo}`, errores[campo])}
-              inputMode="numeric"
-              autoComplete="off"
-              value={datos[campo]}
-              onChange={(e) => cambiar(campo, e.target.value)}
-              className={cn(
-                claseCampo,
-                "tabular-nums",
-                errores[campo] && claseCampoError,
-              )}
-            />
-          </Campo>
-        ))}
-        <Campo
-          id="wa-api_version"
-          etiqueta="Versión de la Graph API"
-          error={errores.api_version}
-          ayuda="Por ejemplo v26.0."
-        >
-          <input
-            {...propsError("wa-api_version", errores.api_version)}
-            autoComplete="off"
-            value={datos.api_version}
-            onChange={(e) => cambiar("api_version", e.target.value)}
-            className={cn(claseCampo, errores.api_version && claseCampoError)}
-          />
-        </Campo>
-      </div>
-
-      <div className="space-y-4">
-        {SECRETOS.map(({ campo, etiqueta, listo }) => {
-          const guardado = estado.origen[campo] === "app";
-          const ayuda = listo(estado)
-            ? `${guardado ? "Guardado en la app" : "Configurado en Vercel"}${
-                campo === "access_token" && estado.token_final
-                  ? ` (termina en ${estado.token_final})`
-                  : ""
-              }. Déjalo en blanco para conservarlo.`
-            : "Falta configurarlo.";
-          return (
-            <div key={campo} className="flex flex-wrap items-end gap-2">
+      {esUltraMsg ? (
+        <FormUltraMsg
+          estado={estado}
+          instancia={datos.ultramsg_instance_id}
+          token={datos.ultramsg_token}
+          errores={errores}
+          onCambiar={cambiar}
+          onQuitar={() => void quitar("ultramsg_token", "Token de UltraMsg")}
+        />
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(
+              [
+                ["phone_number_id", "ID del número de teléfono"],
+                ["business_account_id", "ID de la cuenta de WhatsApp Business"],
+                ["app_id", "ID de la app (para crear plantillas)"],
+              ] as const
+            ).map(([campo, etiqueta]) => (
               <Campo
+                key={campo}
                 id={`wa-${campo}`}
                 etiqueta={etiqueta}
                 error={errores[campo]}
-                ayuda={ayuda}
-                className="min-w-0 flex-1 basis-56"
+                ayuda={desdeVercel(campo)}
               >
                 <input
                   {...propsError(`wa-${campo}`, errores[campo])}
-                  type="password"
-                  autoComplete="new-password"
+                  inputMode="numeric"
+                  autoComplete="off"
                   value={datos[campo]}
                   onChange={(e) => cambiar(campo, e.target.value)}
-                  className={cn(claseCampo, errores[campo] && claseCampoError)}
+                  className={cn(
+                    claseCampo,
+                    "tabular-nums",
+                    errores[campo] && claseCampoError,
+                  )}
                 />
               </Campo>
-              {guardado && (
-                <button
-                  type="button"
-                  onClick={() => void quitar(campo, etiqueta)}
-                  className={cn(claseBoton.secundario, "mb-6")}
-                >
-                  Quitar
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
+            ))}
+            <Campo
+              id="wa-api_version"
+              etiqueta="Versión de la Graph API"
+              error={errores.api_version}
+              ayuda="Por ejemplo v26.0."
+            >
+              <input
+                {...propsError("wa-api_version", errores.api_version)}
+                autoComplete="off"
+                value={datos.api_version}
+                onChange={(e) => cambiar("api_version", e.target.value)}
+                className={cn(
+                  claseCampo,
+                  errores.api_version && claseCampoError,
+                )}
+              />
+            </Campo>
+          </div>
+
+          <div className="space-y-4">
+            {SECRETOS.map(({ campo, etiqueta, listo }) => {
+              const guardado = estado.origen[campo] === "app";
+              const ayuda = listo(estado)
+                ? `${guardado ? "Guardado en la app" : "Configurado en Vercel"}${
+                    campo === "access_token" && estado.token_final
+                      ? ` (termina en ${estado.token_final})`
+                      : ""
+                  }. Déjalo en blanco para conservarlo.`
+                : "Falta configurarlo.";
+              return (
+                <div key={campo} className="flex flex-wrap items-end gap-2">
+                  <Campo
+                    id={`wa-${campo}`}
+                    etiqueta={etiqueta}
+                    error={errores[campo]}
+                    ayuda={ayuda}
+                    className="min-w-0 flex-1 basis-56"
+                  >
+                    <input
+                      {...propsError(`wa-${campo}`, errores[campo])}
+                      type="password"
+                      autoComplete="new-password"
+                      value={datos[campo]}
+                      onChange={(e) => cambiar(campo, e.target.value)}
+                      className={cn(
+                        claseCampo,
+                        errores[campo] && claseCampoError,
+                      )}
+                    />
+                  </Campo>
+                  {guardado && (
+                    <button
+                      type="button"
+                      onClick={() => void quitar(campo, etiqueta)}
+                      className={cn(claseBoton.secundario, "mb-6")}
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       <label className="flex items-start gap-3 text-sm">
         <input
@@ -545,6 +642,90 @@ function FormConexion({
         {guardando ? "Guardando…" : "Guardar conexión"}
       </button>
     </form>
+  );
+}
+
+/** UltraMsg (ultramsg.com): ID de la instancia y su token. Sin plantillas ni webhook. */
+function FormUltraMsg({
+  estado,
+  instancia,
+  token,
+  errores,
+  onCambiar,
+  onQuitar,
+}: {
+  estado: EstadoWhatsApp;
+  instancia: string;
+  token: string;
+  errores: Errores;
+  onCambiar: (campo: keyof ConexionWhatsAppNueva, valor: string) => void;
+  onQuitar: () => void;
+}) {
+  const guardado = estado.origen.ultramsg_token === "app";
+  const ayudaToken = estado.ultramsg_token_configurado
+    ? `${guardado ? "Guardado en la app" : "Configurado en Vercel"}${
+        estado.ultramsg_token_final
+          ? ` (termina en ${estado.ultramsg_token_final})`
+          : ""
+      }. Déjalo en blanco para conservarlo.`
+    : "Falta configurarlo.";
+  return (
+    <div className="space-y-4">
+      <Campo
+        id="wa-ultramsg_instance_id"
+        etiqueta="ID de la instancia"
+        error={errores.ultramsg_instance_id}
+        ayuda={
+          estado.origen.ultramsg_instance_id === "entorno"
+            ? "En blanco se usa el de Vercel."
+            : "Por ejemplo instance12345."
+        }
+      >
+        <input
+          {...propsError(
+            "wa-ultramsg_instance_id",
+            errores.ultramsg_instance_id,
+          )}
+          autoComplete="off"
+          value={instancia}
+          onChange={(e) => onCambiar("ultramsg_instance_id", e.target.value)}
+          className={cn(
+            claseCampo,
+            errores.ultramsg_instance_id && claseCampoError,
+          )}
+        />
+      </Campo>
+      <div className="flex flex-wrap items-end gap-2">
+        <Campo
+          id="wa-ultramsg_token"
+          etiqueta="Token de la instancia"
+          error={errores.ultramsg_token}
+          ayuda={ayudaToken}
+          className="min-w-0 flex-1 basis-56"
+        >
+          <input
+            {...propsError("wa-ultramsg_token", errores.ultramsg_token)}
+            type="password"
+            autoComplete="new-password"
+            value={token}
+            onChange={(e) => onCambiar("ultramsg_token", e.target.value)}
+            className={cn(
+              claseCampo,
+              errores.ultramsg_token && claseCampoError,
+            )}
+          />
+        </Campo>
+        {guardado && (
+          <button
+            type="button"
+            onClick={onQuitar}
+            className={cn(claseBoton.secundario, "mb-6")}
+          >
+            Quitar
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 

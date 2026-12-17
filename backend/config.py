@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     whatsapp_encryption_key: str = ""
     # Con "true" nunca se llama a Meta aunque haya credenciales (pruebas en un despliegue real).
     whatsapp_test_mode: bool = False
+    # Proveedor de WhatsApp: "cloud_api" (Meta, por defecto) o "ultramsg". Lo elegido en
+    # Configuración tiene prioridad. UltraMsg (ultramsg.com) no usa plantillas de Meta.
+    whatsapp_provider: str = ""
+    ultramsg_instance_id: str = ""
+    ultramsg_token: str = ""
 
 
 @lru_cache

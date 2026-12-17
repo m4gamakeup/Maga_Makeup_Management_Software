@@ -102,6 +102,21 @@ def mensaje(nombre: str, valores: list[str], nombre_pdf: str) -> dict[str, Any]:
     return {"name": p.nombre, "language": {"code": IDIOMA}, "components": componentes}
 
 
+def texto_libre(mensaje_meta: dict[str, Any]) -> str:
+    """El mismo mensaje como texto normal, para proveedores sin plantillas (UltraMsg): el cuerpo
+    con sus variables reemplazadas y el pie debajo. Sale del objeto que arma `mensaje()`, así el
+    texto es idéntico en los dos proveedores."""
+    p = plantilla(mensaje_meta["name"])
+    valores = [
+        str(parametro.get("text", ""))
+        for componente in mensaje_meta.get("components", [])
+        if componente.get("type") == "body"
+        for parametro in componente.get("parameters", [])
+    ]
+    texto = texto_con_valores(p, valores)
+    return f"{texto}\n\n{p.pie}" if p.pie else texto
+
+
 def definicion_para_meta(p: Plantilla, header_handle: str | None) -> dict[str, Any]:
     """Cuerpo de POST /{waba_id}/message_templates para crear la plantilla en Meta.
     `header_handle` es el ejemplo del PDF subido con la Resumable Upload API."""

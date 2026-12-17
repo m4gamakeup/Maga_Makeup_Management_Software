@@ -291,6 +291,7 @@ API (sin endpoints nuevos):
 ### Enviar estado de cuenta por WhatsApp (HU12)
 
 - Todo lo que habla con Meta está en `backend/whatsapp/` (ADR 0002): `cliente.py` (sube el PDF como media y envía la plantilla), `plantillas.py` (texto de cada plantilla, una sola fuente para enviar, mostrar y crear en Meta) y `webhook.py`.
+- **Proveedor** (16 dic 2026): `get_whatsapp_client` devuelve la Cloud API (`cliente.py`) o UltraMsg (`ultramsg.py`) según lo elegido en Configuración o `WHATSAPP_PROVIDER`; los dos cumplen `ProveedorWhatsApp`. Con UltraMsg el texto de la plantilla sale como pie del PDF, sin plantillas aprobadas (ADR 0002).
 - **Modo de prueba**: sin token o sin ID del número (ni en Configuración ni en el entorno), con el interruptor de Configuración o con `WHATSAPP_TEST_MODE=true`, no se llama a Meta: el envío se guarda con `simulado = true` y al cliente no le llega nada. Así funciona hoy, mientras Meta no está lista (decisión de Sergio, 15 dic 2026).
 - `POST /api/envios/quincena` (E1, E4): un envío por cliente con saldo > 0 que acepta WhatsApp. Los que no aceptan WhatsApp se saltan y se informan (`omitidos`); los que ya lo recibieron desde el día de cobro también, así que repetir el envío solo reintenta los fallidos. Un fallo de Meta queda como `failed` con su motivo y no detiene a los demás.
 - `POST /api/clientes/{id}/envio-estado-de-cuenta` (E2): solo a ese cliente. 409 si no tiene saldo o no acepta WhatsApp.

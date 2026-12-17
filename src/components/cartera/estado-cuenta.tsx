@@ -594,7 +594,7 @@ function EnviarWhatsApp({ clienteId, onEnviado }: { clienteId: Id; onEnviado: ()
     try {
       const envio = await api.enviarEstadoCuenta(clienteId);
       if (envio.estado_entrega === "failed") {
-        setError(`No se pudo enviar: ${envio.error ?? "Meta rechazó el mensaje"}.`);
+        setError(`No se pudo enviar: ${envio.error ?? "WhatsApp rechazó el mensaje"}.`);
       } else {
         setAviso(
           envio.simulado
